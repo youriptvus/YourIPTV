@@ -6,6 +6,14 @@ internal object InstalledChangelog {
 
     // Add each release here when its version code/name changes. Keep older entries for reference.
     private val releases = mapOf(
+        55L to Release("1.1.2", listOf(
+            "Hide playback options with fullscreen controls and restore them on input.",
+            "Resume movies and episodes, group series history by show, and display episode progress.",
+            "Enable next-episode autoplay by default while preserving a saved Off choice.",
+            "Preserve last-live playback, current-time guide navigation and Hold Back controls.",
+            "Refresh the app icon and TV banner without stretching the owner artwork.",
+            "Keep customer updates, playlists, settings and parental protection in an independent application.",
+        )),
         51L to Release("1.1.0", listOf(
             "Resume movies and exact series episodes with locally saved watch progress.",
             "Use Continue Watching, watched/unwatched indicators and individual progress reset.",

@@ -15,7 +15,6 @@ class Settings(context: Context) {
                 }
             }
         }
-        // 0.5.1: automatic updates became default-on; switch them on once for boxes that had them off.
         if (!sp.contains("auto_updates_forced_on")) {
             sp.edit().putBoolean("automatic_app_updates", true).putBoolean("auto_updates_forced_on", true).apply()
         }
@@ -30,13 +29,36 @@ class Settings(context: Context) {
         }
     }
 
+    /** Customer updater preferences are local and never exported in a portable backup. */
+    var automaticAppUpdates: Boolean
+        get() = sp.getBoolean("automatic_app_updates", true)
+        set(v) = sp.edit().putBoolean("automatic_app_updates", v).apply()
+
+    var lastUpdateInfo: String?
+        get() = sp.getString("last_update_info", null)
+        set(v) = sp.edit().putString("last_update_info", v).apply()
+
+    var pendingUpdateCode: Long
+        get() = sp.getLong("pending_update_code", 0L)
+        set(v) { sp.edit().putLong("pending_update_code", v).commit() }
+
     var activePlaylistId: Long
         get() = sp.getLong("active_playlist", 0)
         set(v) = sp.edit().putLong("active_playlist", v).apply()
 
     var lastChannelUrl: String
         get() = sp.getString("last_channel", "").orEmpty()
-        set(v) = sp.edit().putString("last_channel", v).apply()
+        set(v) = sp.edit().putString("last_channel", v).remove("last_live_playlist").apply()
+
+    /** Device-local provenance for the remembered channel; playlist row ids are not portable in backups. */
+    var lastLivePlaylistId: Long
+        get() = sp.getLong("last_live_playlist", 0L)
+        set(v) = sp.edit().putLong("last_live_playlist", v).apply()
+
+    fun rememberLiveChannel(item: MediaItem) {
+        if (item.kind != ItemKind.LIVE || item.isCatchup || item.isLocal) return
+        sp.edit().putString("last_channel", item.url).putLong("last_live_playlist", item.playlistId).apply()
+    }
 
     var resumeLastChannel: Boolean
         get() = sp.getBoolean("resume_last", true)
@@ -52,7 +74,8 @@ class Settings(context: Context) {
         set(v) = sp.edit().putInt("aspect", v).apply()
 
     var autoPlayNextEpisode: Boolean
-        get() = sp.getBoolean("auto_next_episode", false)
+        // Missing means the user has never chosen; retain an explicitly saved Off.
+        get() = sp.getBoolean("auto_next_episode", true)
         set(v) = sp.edit().putBoolean("auto_next_episode", v).apply()
 
     var skipSeconds: Int
@@ -125,20 +148,6 @@ class Settings(context: Context) {
         get() = if (sp.contains("auto_refresh_h")) sp.getInt("auto_refresh_h", 16) else null
 
     /** On by default and independent of every other setting; excluded from portable backup/restore settings. */
-    var automaticAppUpdates: Boolean
-        get() = sp.getBoolean("automatic_app_updates", true)
-        set(v) = sp.edit().putBoolean("automatic_app_updates", v).apply()
-
-    /** Last update.json seen, so a required update is still enforced when the update server is unreachable. */
-    var lastUpdateInfo: String?
-        get() = sp.getString("last_update_info", null)
-        set(v) = sp.edit().putString("last_update_info", v).apply()
-
-    /** Install target retained after success until the installed-version changelog is acknowledged. */
-    var pendingUpdateCode: Long
-        get() = sp.getLong("pending_update_code", 0L)
-        set(v) { sp.edit().putLong("pending_update_code", v).commit() } // synchronous: the update kills the process
-
     /** Effective values (defaults included) of every setting listed in [BackupKeys.SETTINGS]. */
     fun backupValues(): Map<String, Any> = mapOf(
         "resume_last" to resumeLastChannel, "last_channel" to lastChannelUrl, "buffer_ms" to bufferMs,
@@ -152,7 +161,9 @@ class Settings(context: Context) {
     /** Writes only validated, non-secret settings; PINs and the Settings lock are never touched. */
     fun restoreValues(values: Map<String, Any>) {
         val e = sp.edit()
-        for ((k, v) in BackupKeys.sanitize(values)) {
+        val restored = BackupKeys.sanitize(values)
+        if (restored.containsKey("last_channel")) e.remove("last_live_playlist")
+        for ((k, v) in restored) {
             if (BackupKeys.isSecret(k)) continue
             when (v) {
                 is Boolean -> e.putBoolean(k, v)

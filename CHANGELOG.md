@@ -4,6 +4,18 @@ All notable changes to YourIPTV. Website: https://youriptv.us
 
 This file mirrors [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 
+## 1.1.2 (version code 55) - independent local restoration candidate
+
+- Use the owner-approved `http://youriptv.stream` server for the built-in YourIPTV login shortcut; credentials are entered by the user.
+- Restore this repository as the independent local development and build project, with owner-managed GitHub source and release publication.
+- Keep package/signing identity, customer updates and source presets, HTTP/HTTPS M3U and Xtream support, saved playlists and guide data.
+- Retain reviewed playback-options auto-hide, full-screen return/navigation, current-guide-time, catch-up and last-live restoration work together with VOD/series history, resume and optional autoplay.
+- Default next-episode autoplay to On when no preference was saved; preserve an explicitly saved Off choice.
+- Retain the owner artwork with proportional icon and TV-banner fitting.
+- Keep Settings Lock off by default where no explicit choice or existing PIN protection requires otherwise; parental controls remain independent.
+- Use the standalone application version defaults and standard local APK outputs. Retire cross-repository comparison instructions; no automatic source synchronization or release/deployment pipeline is part of this project.
+- Version code55 exceeds the retained local code54 history. Fresh local validation passed 499 release unit tests in 66 classes, release lint with no errors (314 warnings), debug/release assembly and official customer signing verification. The signed customer APK upgraded an authorized TV directly from code51 without uninstalling or clearing data. The Play-installed phone remains read-only; code55 has not been installed on it. Historical results below remain separate from this candidate's checks. Publication is manual and pending.
+
 ## 1.1.0 (version code 51)
 
 - Settings Lock defaults off in both distributions. Existing explicit on/off choices, an existing Settings PIN and legacy Settings restrictions are preserved; Admin and parental protection remain independent.

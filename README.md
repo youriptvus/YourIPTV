@@ -1,5 +1,9 @@
 # YourIPTV
 
+Current independent local candidate: **1.1.2 / versionCode 55**. Development, Android builds and authorized ADB checks take place in this repository. The owner reviews and publishes source and releases manually; local changes do not update a remote release.
+
+The restoration retains customer updates, HTTP/HTTPS M3U and Xtream sources, movies/series history and resume, optional next-episode autoplay, guide/navigation behavior, playback-options auto-hide and the owner artwork. Settings Lock defaults off unless a saved choice or existing protection requires it. See [independent development](docs/DEVELOPMENT_WORKFLOW.md), [security and signing](docs/SECURITY_AND_SIGNING.md) and the [restoration inventory](docs/REPOSITORY_RESTORATION.md).
+
 YourIPTV is an independent IPTV player for **Android TV** and **Android phones**, written in Kotlin
 with [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer). You add your own
 **Xtream Codes** or **M3U / M3U Plus** playlist and an **XMLTV (EPG)** guide from a provider you
@@ -57,15 +61,27 @@ for the app's automatic-update permissions.
 
 ## Release status
 
+| Item | Current local candidate |
+|---|---|
+| Version | **1.1.2 / code 55** |
+| Package | `com.youriptv.app` for phones and Android TV |
+| Version source | Independent defaults in `app/build.gradle.kts` |
+| Workflow | Local edits, local APK builds, authorized ADB checks, owner manual GitHub publication |
+| Publication | Local preparation only; a source version does not establish a published download |
+| Local validation | 499 release unit tests in 66 classes passed; release lint has 0 errors and 314 warnings; debug and officially signed release APKs built |
+| Device scope | Signed customer upgrade tested on an authorized Android TV; the owner's Play-installed phone remains read-only |
+
+## Historical release status
+
 | | |
 |---|---|
-| Current project version | **1.0.9** (`versionCode` 44), application ID `com.youriptv.app` |
+| Historical project version | **1.0.9** (`versionCode` 44), application ID `com.youriptv.app` |
 | Stage | **Release preparation — verification recorded in local publication instructions** |
 | Baseline | Published 1.0.8/code 39; unfinished 1.0.6 and rebranding work remain paused and excluded |
 | Supported Android | `minSdk` 23 (Android 6.0) to `targetSdk` 36 |
 | Publication | Local files prepared; owner publication pending |
 
-### Current 1.0.9 release
+### Historical 1.0.9 release
 
 Press Right during fullscreen live TV to return to the last channel watched in the current channel list; press again to switch back. Info still shows the channel banner. Movie and episode seeking is unchanged.
 
@@ -147,7 +163,7 @@ default. **Show password / Hide password** reveals only the current editor field
 masked and is masked again when leaving or changing setup mode. See the
 [Settings authorization policy](docs/SETTINGS_SECURITY.md) and provider instructions below.
 
-The clean 1.0.4 baseline retains the two-field **YourIPTV** adding shortcut for **http://cw-25.com**,
+The clean 1.0.4 baseline retains the two-field **YourIPTV** adding shortcut for **http://youriptv.stream**,
 ordinary Xtream storage/editing, and the 1.0.3 Movies/Shows corrections. Existing playlists are
 not renamed or migrated. Earlier **300 tests / 41 classes**, **14 updater checks** and **20 APK
 identity audits** belong to 1.0.4; that release had no physical device test. Earlier 1.0.3 phone/TV
@@ -360,7 +376,7 @@ All of the following are implemented. Their device-test status is recorded in
 - **Xtream Codes login** (server, username, password), with account information: status, expiry
   and maximum connections.
 - **YourIPTV login shortcut:** enter only your provider username and password; the server
-  `http://cw-25.com` and playlist name YourIPTV are preset. Saved connections use normal Xtream
+  `http://youriptv.stream` and playlist name YourIPTV are preset. Saved connections use normal Xtream
   storage and editing under the current Settings policy; an authorized working provider account is required.
 - **M3U / M3U Plus by URL**, using the `tvg-id`, `tvg-name`, `tvg-logo`, `group-title`,
   `tvg-type`, `#EXTGRP` and `url-tvg` attributes. Large lists are imported in a stream into
@@ -531,7 +547,7 @@ URLs may not match the refreshed list.
 ### YourIPTV shortcut
 
 1. Choose **YourIPTV**, the third option in Add playlist.
-2. Enter the **Username** and **Password** for your authorized account on **http://cw-25.com**.
+2. Enter the **Username** and **Password** for your authorized account on **http://youriptv.stream**.
    The password is masked; do not share it in screenshots or issue reports.
 3. Choose **Save and load**. The app names the playlist **YourIPTV**, authenticates using the
    existing Xtream process, and loads the provider's available channels, movies, shows and guide.
@@ -584,14 +600,14 @@ under **Playlists** in the same full settings screen. For PIN-free refresh and s
 **Settings → Playlist Settings → Update EPG**. Use **Update Playlist** beside it to request
 the current playlist and its guide. Last success and last attempt/failure are shown separately.
 
-## Building from a fresh clone (Windows)
+## Building locally (Windows)
 
 ### Prerequisites
 
 | Requirement | Version used by this project |
 |---|---|
 | Git for Windows | any recent version |
-| JDK | **17 or newer**. The code targets Java 17; the local builds used JDK 27.0.1 |
+| JDK | **21** with the checked-in wrapper; application bytecode targets Java 17 |
 | Android SDK | **Platform 36** (`platforms;android-36`) and **Build-Tools 36.0.0** |
 | Gradle | 9.8.1, downloaded automatically by the wrapper. Do not install it separately |
 | Android Gradle Plugin | 9.5.0, with its built-in Kotlin (2.4.10) |
@@ -608,8 +624,7 @@ sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 ### Steps
 
 ```powershell
-git clone https://github.com/youriptvus/YourIPTV.git
-cd YourIPTV
+# Run in this existing local YourIPTV checkout. The owner handles GitHub access manually.
 
 # Tell Gradle where the Android SDK is. Use ONE of these:
 #   a) an environment variable for this session
@@ -617,8 +632,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 #   b) or a local.properties file (git-ignored), e.g.
 #      sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
 
-# If the default java is older than 17, point JAVA_HOME at a JDK 17+ install, e.g.
-# $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+# Set JAVA_HOME to the installed JDK 21 directory before running the wrapper.
 
 .\gradlew.bat assembleDebug
 ```
@@ -630,7 +644,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 | `.\gradlew.bat assembleDebug` | `app\build\outputs\apk\debug\app-debug.apk` (signed with the local debug key) |
 | `.\gradlew.bat assembleRelease` with `keystore.properties` | `app\build\outputs\apk\release\app-release.apk` (signed release) |
 | `.\gradlew.bat assembleRelease` without `keystore.properties` | `app\build\outputs\apk\release\app-release-unsigned.apk` (cannot be installed until signed) |
-| `.\gradlew.bat testReleaseUnitTest assembleRelease lintVitalRelease` | JVM unit tests; HTML report in `app\build\reports\tests\testDebugUnitTest\index.html` |
+| `.\gradlew.bat testReleaseUnitTest assembleRelease lintVitalRelease` | JVM unit tests; HTML report in `app\build\reports\tests\testReleaseUnitTest\index.html` |
 
 Generated APKs are git-ignored. Do not commit them.
 
@@ -650,9 +664,9 @@ excludes them.
 
 ## Installing on a device
 
-The current project targets **1.0.9 (version code 44)**. Build and verify the matching signed APK
-before distributing it. A compatible official update retains app data; no publication is implied.
-The higher-version in-app installation path has not yet been tested for this release.
+The independent project targets **1.1.2 (version code 55)**. Build and verify the matching APK before installation or distribution. A compatible officially signed update retains app data; a standard debug-signed APK cannot replace an existing release with a different signer. Check the installed package, version and certificate first. A device marked read-only must keep its existing installation.
+
+Fresh physical tests and automatic-updater installation results must be reported separately; building an APK is not an installation pass.
 
 1. Enable **Developer options → USB debugging** (or **Wireless/network debugging** on Android
    TV).
@@ -728,14 +742,11 @@ install apps.
 
 Limitations of automated testing:
 
-- There are no instrumented (on-device) or UI tests. Navigation, focus, playback, provider
-  behaviour and device-specific decoding require real-device testing. Historical manual results
-  and their limits are recorded in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) and
-  [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+- Unit and lint checks do not establish physical navigation, focus, playback, provider behavior or device-specific decoding. These require authorized real-device checks. Keep read-only production installations unchanged. Historical observations and their limits remain in [docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md); they do not certify code55.
 - The tests use no network and no real provider. Optional manual-test settings belong in a
   local, git-ignored `test-config.local.properties` (see `test-config.local.properties.example`).
   Neither the build nor the unit tests read it.
-- Continuous integration (GitHub Actions) is **not set up yet** in this repository.
+- Automatic repository synchronization, release uploads and deployments are not part of this repository. The owner handles approved GitHub source and release publication manually.
 
 ## Project structure
 
@@ -784,7 +795,7 @@ YourIPTV/
 |---|---|
 | `SDK location not found` | Set `ANDROID_HOME` or create `local.properties` with `sdk.dir=…` |
 | `Failed to find target android-36` or Build-Tools errors | Install Platform 36 and Build-Tools 36.0.0 in the SDK Manager |
-| Gradle reports an unsupported Java version | Use JDK 17 or newer and set `JAVA_HOME` |
+| Gradle reports an unsupported Java version | Use JDK 21 with the wrapper and set `JAVA_HOME` |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The APK is signed with a different key from the installed app. Build with the original release key; uninstalling would delete user data |
 | Release APK is `app-release-unsigned.apk` | `keystore.properties` is missing; see [Release signing](#release-signing) |
 | Playback stops or fails with an access/limit message | The provider's connection limit is reached. Stop other streams or recordings on the same account |

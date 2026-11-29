@@ -1,4 +1,20 @@
-# Branding in the 0.5.6 player release
+# Official artwork for the independent player
+
+Current owner-supplied masters are in `branding/current`. AI assistance was confirmed by the owner. The source PNGs remain unchanged. `scripts/prepare_brand_artwork.py` prepares only this project's Android launcher resources and TV banners; it does not prepare another application's resources, store-listing graphics or release packages.
+
+The square icon supplies the regular and TV legacy launcher resources. Round icons use a circular mask. Adaptive foregrounds place the complete master inside a central 66dp safe area of a 108dp canvas so the title survives common platform masks. The wallpaper supplies the 16:9 TV banners with uniform scaling and centered padding; proportions and the full composition are preserved.
+
+Pillow is needed only when the owner explicitly requests regenerating the compiled artwork:
+
+```powershell
+py scripts/prepare_brand_artwork.py
+```
+
+The helper reads the four local masters, updates Android resources under `app/src/main/res`, and writes source/export hashes and dimensions to `branding/Artwork-Provenance.json`. It has no network or publishing behavior and no distribution selector. Existing compiled artwork does not need regeneration just to build the app.
+
+The independent restoration candidate is `1.1.2` / code `55`. Artwork changes do not change the package, official signing identity, required About notices, player behavior or stored settings. Replacing installed resources requires a properly signed new APK and an unused versionCode; do not patch an already signed APK.
+
+## Historical branding in the 0.5.6 player release
 
 This release uses the official YourIPTV name, package, icons, signing identity and About
 information. It does not include the pending company-companion implementation, importer,

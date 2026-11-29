@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- IPTV providers commonly serve playlists and streams over plain HTTP. -->
+    <!-- User-supplied sources may explicitly use HTTP. HTTPS retains platform trust validation. -->
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.method.PasswordTransformationMethod
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -12,19 +13,19 @@ import androidx.lifecycle.lifecycleScope
 import com.youriptv.app.R
 import com.youriptv.app.YourIptvApp
 import com.youriptv.app.data.Playlist
+import com.youriptv.app.data.SecureTransport
 import com.youriptv.app.data.SourceType
 import com.youriptv.app.data.XtreamUrls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Adds or edits M3U / Xtream playlists, including a two-field YourIPTV adding shortcut. */
+/** Adds or edits M3U / Xtream playlists, including the adding-only YourIPTV shortcut. */
 class PlaylistEditActivity : RemoteActivity() {
 
     private val app get() = YourIptvApp.instance
     private var editing: Playlist? = null
     private var type = SourceType.XTREAM
-    private var yourIptvMode = false
     private var busy = false
     private lateinit var editor: View
     private var editorVisit = 0L
@@ -37,6 +38,8 @@ class PlaylistEditActivity : RemoteActivity() {
     private var passwordVisible = false
     /** Set once the user has chosen to keep a get.php link with embedded login as a plain M3U playlist. */
     private var keepAsM3u = false
+    private var yourIptvMode = false
+    private lateinit var btnYourIptv: Button
 
     private lateinit var name: EditText
     private lateinit var url: EditText
@@ -50,7 +53,6 @@ class PlaylistEditActivity : RemoteActivity() {
     private lateinit var xtreamFields: View
     private lateinit var btnXtream: Button
     private lateinit var btnM3u: Button
-    private lateinit var btnYourIptv: Button
     private lateinit var btnSave: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,15 +79,15 @@ class PlaylistEditActivity : RemoteActivity() {
         xtreamFields = findViewById(R.id.xtream_fields)
         btnXtream = findViewById(R.id.type_xtream)
         btnM3u = findViewById(R.id.type_m3u)
-        btnYourIptv = findViewById(R.id.type_youriptv)
-        // This fixed provider preset name is independent of the player's display branding.
-        btnYourIptv.text = YourIptvLogin.PLAYLIST_NAME
         btnSave = findViewById(R.id.btn_save)
+        btnYourIptv = Button(this, null, 0, R.style.Button_Tv).apply {
+            text = YourIptvLogin.PLAYLIST_NAME
+            setOnClickListener { setType(SourceType.XTREAM, simplified = true) }
+        }.also { (btnXtream.parent as ViewGroup).addView(it) }
         listOf(name, url, user, pass, epg, ua).forEach { it.isSaveEnabled = false }
 
         btnXtream.setOnClickListener { setType(SourceType.XTREAM) }
         btnM3u.setOnClickListener { setType(SourceType.M3U) }
-        btnYourIptv.setOnClickListener { setType(SourceType.XTREAM, simplified = true) }
         btnSave.setOnClickListener { save() }
         findViewById<Button>(R.id.btn_cancel).setOnClickListener { finish() }
     }
@@ -110,7 +112,7 @@ class PlaylistEditActivity : RemoteActivity() {
             epg.setText(p.epgUrl); ua.setText(p.userAgent)
             type = p.type
         }
-        // The shortcut is only for adding. Existing connections always reopen in the protected full editor.
+        // The shortcut is only for adding; existing connections reopen in the full editor.
         btnYourIptv.visibility = if (editing == null) View.VISIBLE else View.GONE
         setType(type, simplified = yourIptvMode)
         btnSave.isEnabled = !busy
@@ -161,8 +163,8 @@ class PlaylistEditActivity : RemoteActivity() {
                 listOf(name, url, user, pass, epg, ua).forEach { it.text.clear() }
                 editing = null
                 keepAsM3u = false
-                type = SourceType.XTREAM
                 yourIptvMode = false
+                type = SourceType.XTREAM
                 status.text = ""
                 // Close a protected visit rather than retaining an old PIN dialog underneath a new one.
                 if (!isChangingConfigurations) finish()
@@ -199,29 +201,28 @@ class PlaylistEditActivity : RemoteActivity() {
         setPasswordVisible(false)
         type = t
         yourIptvMode = simplified && editing == null && t == SourceType.XTREAM
+        btnYourIptv.isActivated = yourIptvMode
         btnXtream.isActivated = t == SourceType.XTREAM && !yourIptvMode
         btnM3u.isActivated = t == SourceType.M3U
-        btnYourIptv.isActivated = yourIptvMode
-        val fullFields = if (yourIptvMode) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.name_fields).visibility = fullFields
-        findViewById<View>(R.id.server_fields).visibility = fullFields
-        findViewById<View>(R.id.optional_fields).visibility = fullFields
+        findViewById<View>(R.id.name_fields).visibility = if (yourIptvMode) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.server_fields).visibility = if (yourIptvMode) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.optional_fields).visibility = if (yourIptvMode) View.GONE else View.VISIBLE
         xtreamFields.visibility = if (t == SourceType.XTREAM) View.VISIBLE else View.GONE
-        urlLabel.text = if (t == SourceType.XTREAM) "Server URL (for example http://provider.example:8080)" else "M3U / M3U Plus playlist URL"
+        urlLabel.text = if (t == SourceType.XTREAM) "Server URL (HTTP or HTTPS)" else "M3U / M3U Plus playlist URL (HTTP or HTTPS)"
         url.hint = if (t == SourceType.XTREAM) "http://provider.example:8080" else "http://provider.example/playlist.m3u"
     }
 
     private fun save() {
         if (busy || isFinishing || !authorization.isAuthorized || !flow.isCurrentPolicy(visitPolicy)) return
         if (inheritedSettings && !flow.isAuthorized(this)) return
-        if (yourIptvMode) {
-            val p = YourIptvLogin.newPlaylist(user.text.toString(), pass.text.toString())
-            if (p == null) {
+        if (yourIptvMode && editing == null) {
+            val playlist = YourIptvLogin.newPlaylist(user.text.toString(), pass.text.toString())
+            if (playlist == null) {
                 status.text = "Enter the username and password from your IPTV provider."
                 (if (user.text.toString().trim().isEmpty()) user else pass).requestFocus()
                 return
             }
-            savePlaylist(p)
+            savePlaylist(playlist)
             return
         }
         var t = type
@@ -250,7 +251,7 @@ class PlaylistEditActivity : RemoteActivity() {
             XtreamUrls.parseLogin(server)?.let { login -> server = login.base; username = login.username; password = login.password }
             server = XtreamUrls.normalizeBase(server)
             if (username.isEmpty() || password.isEmpty()) { status.text = "Enter the username and password from your IPTV provider."; return }
-        } else if (!server.startsWith("http://", true) && !server.startsWith("https://", true)) {
+        } else if (!server.contains("://")) {
             server = "http://$server"
         }
         val displayName = name.text.toString().trim().ifEmpty {
@@ -268,6 +269,16 @@ class PlaylistEditActivity : RemoteActivity() {
     private fun savePlaylist(p: Playlist) {
         if (busy || isFinishing || !authorization.isAuthorized || !flow.isCurrentPolicy(visitPolicy)) return
         if (inheritedSettings && !flow.isAuthorized(this)) return
+        if (!SecureTransport.isNetworkUrl(p.url)) {
+            status.text = SecureTransport.NETWORK_URL_REQUIRED
+            url.requestFocus()
+            return
+        }
+        if (p.epgUrl.isNotBlank() && !SecureTransport.isNetworkUrl(p.epgUrl)) {
+            status.text = "Enter a valid HTTP or HTTPS guide address, or leave it empty."
+            epg.requestFocus()
+            return
+        }
         val base = editing
         val sourceChanged = base == null || base.type != p.type || base.url != p.url || base.username != p.username || base.password != p.password
         val previousActive = app.settings.activePlaylistId

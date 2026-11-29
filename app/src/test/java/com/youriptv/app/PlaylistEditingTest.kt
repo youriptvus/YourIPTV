@@ -101,7 +101,7 @@ class PlaylistEditingTest {
     fun actionRowsCanScrollOnNarrowScreens() {
         val actions = layoutView("activity_list.xml", "list_actions")
         assertEquals("HorizontalScrollView", actions.parentNode.nodeName)
-        listOf("type_xtream", "type_m3u", "type_youriptv", "btn_save", "btn_cancel").forEach { id ->
+        listOf("type_xtream", "type_m3u", "btn_save", "btn_cancel").forEach { id ->
             val row = layoutView("activity_playlist_edit.xml", id).parentNode
             assertEquals("LinearLayout", row.nodeName)
             assertEquals("HorizontalScrollView", row.parentNode.nodeName)
@@ -112,9 +112,11 @@ class PlaylistEditingTest {
     fun addingChoicesHaveTheRequestedOrderAndPasswordStaysMasked() {
         val layout = source("res/layout/activity_playlist_edit.xml")
         assertTrue(layout.indexOf("@+id/type_m3u") < layout.indexOf("@+id/type_xtream"))
-        assertTrue(layout.indexOf("@+id/type_xtream") < layout.indexOf("@+id/type_youriptv"))
-        assertTrue(ui("PlaylistEditActivity.kt").contains("btnYourIptv.text = YourIptvLogin.PLAYLIST_NAME"))
-        assertFalse(layoutView("activity_playlist_edit.xml", "type_youriptv").hasAttribute("android:text"))
+        val editor = ui("PlaylistEditActivity.kt")
+        assertFalse(layout.contains("type_youriptv"))
+        assertTrue(editor.contains("text = YourIptvLogin.PLAYLIST_NAME"))
+        assertTrue("The adding-only shortcut must follow the ordinary source choices",
+            editor.contains("(btnXtream.parent as ViewGroup).addView(it)"))
         assertEquals("textPassword", layoutView("activity_playlist_edit.xml", "f_pass").getAttribute("android:inputType"))
         assertEquals("name_fields", layoutView("activity_playlist_edit.xml", "f_name").parentNode.attributes.getNamedItem("android:id").nodeValue.removePrefix("@+id/"))
         assertEquals("server_fields", layoutView("activity_playlist_edit.xml", "f_url").parentNode.attributes.getNamedItem("android:id").nodeValue.removePrefix("@+id/"))
@@ -126,13 +128,12 @@ class PlaylistEditingTest {
     @Test
     fun yourIptvIsAddingOnlyAndHidesEveryNonCredentialFieldTogetherWithItsLabel() {
         val editor = ui("PlaylistEditActivity.kt")
-        assertTrue(editor.contains("btnYourIptv.setOnClickListener { setType(SourceType.XTREAM, simplified = true) }"))
+        assertTrue(editor.contains("setOnClickListener { setType(SourceType.XTREAM, simplified = true) }"))
         assertTrue(editor.contains("btnYourIptv.visibility = if (editing == null) View.VISIBLE else View.GONE"))
         assertTrue(editor.contains("yourIptvMode = simplified && editing == null && t == SourceType.XTREAM"))
         val selection = editor.substringAfter("private fun setType(").substringBefore("private fun save()")
-        assertTrue(selection.contains("val fullFields = if (yourIptvMode) View.GONE else View.VISIBLE"))
         listOf("name_fields", "server_fields", "optional_fields").forEach {
-            assertTrue(selection.contains("findViewById<View>(R.id.$it).visibility = fullFields"))
+            assertTrue(selection.contains("findViewById<View>(R.id.$it).visibility = if (yourIptvMode) View.GONE else View.VISIBLE"))
         }
         assertTrue(selection.contains("xtreamFields.visibility = if (t == SourceType.XTREAM) View.VISIBLE else View.GONE"))
         assertTrue(editor.contains("setType(type, simplified = yourIptvMode)"))
@@ -142,11 +143,11 @@ class PlaylistEditingTest {
     fun shortcutExcludesHiddenValuesAndUsesTheSameAuthorizedSaveAndImportPath() {
         val editor = ui("PlaylistEditActivity.kt")
         val save = editor.substringAfter("private fun save()").substringBefore("private fun savePlaylist(")
-        val shortcut = save.substringAfter("if (yourIptvMode)").substringBefore("var t = type")
+        val shortcut = save.substringAfter("if (yourIptvMode && editing == null)").substringBefore("var t = type")
         assertTrue(shortcut.contains("YourIptvLogin.newPlaylist(user.text.toString(), pass.text.toString())"))
         listOf("name", "url", "epg", "ua").forEach { assertFalse(shortcut.contains("$it.text")) }
-        assertTrue(shortcut.contains("if (p == null)"))
-        assertTrue(shortcut.contains("savePlaylist(p)"))
+        assertTrue(shortcut.contains("if (playlist == null)"))
+        assertTrue(shortcut.contains("savePlaylist(playlist)"))
         val persist = editor.substringAfter("private fun savePlaylist(").substringBefore("companion object")
         assertTrue(persist.contains("if (busy || isFinishing || !authorization.isAuthorized || !flow.isCurrentPolicy(visitPolicy)) return"))
         assertTrue(persist.contains("val keepPrevious = previousActive != id && app.repo.playlist(previousActive) != null"))

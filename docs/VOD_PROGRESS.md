@@ -10,4 +10,4 @@ The series queue spans all supplied seasons in numeric order. Episode cards are 
 
 Next-episode autoplay defaults off. When enabled, a ten-second countdown can be canceled, including with Back. Backgrounding cancels it; returning to a completed episode restores its choices without replaying it or starting another countdown.
 
-Use `py scripts/check_shared_vod.py --other-repo PATH` to check shared implementation parity. Signing, updater, HTTPS policy and approved security initialization remain distribution-specific. Release artifacts and actual validation results are documented separately; implementation notes are not a claim that every provider/device combination was tested.
+Validate progress and navigation locally with the regular project's unit tests and authorized device checks. Release artifacts and actual validation results are documented separately; implementation notes are not a claim that every provider/device combination was tested. No second repository is needed for development or verification.

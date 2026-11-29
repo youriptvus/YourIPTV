@@ -25,7 +25,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--apk", default=os.path.join(ROOT, "app", "build", "outputs", "apk", "release", "app-release.apk"))
     p.add_argument("--previous", type=int, required=True,
-                   help="versionCode of the release published before this one (devices below it must update)")
+                   help="Previous published customer code; controls optional/required prompts, not minimum install eligibility")
     p.add_argument("--version-code", type=int, default=code)
     p.add_argument("--version-name", default=name)
     source = p.add_mutually_exclusive_group()

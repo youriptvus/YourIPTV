@@ -50,6 +50,7 @@ import com.youriptv.app.data.Catchup
 import com.youriptv.app.data.StreamDiagnosis
 import com.youriptv.app.data.ItemKind
 import com.youriptv.app.data.MediaItem
+import com.youriptv.app.data.WatchSessionToken
 import com.youriptv.app.refresh.RefreshGeneration
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,8 @@ class PlayerActivity : RemoteActivity() {
     private var index = 0
     private var previousIndex = -1
     private var retries = 0
+    private var finiteWindowRecoveries = 0
+    private var catchupSourceIdentity = ""
     private var probeRetried = false
     private var errorShown = false
     private var playingUrl = ""
@@ -77,6 +80,8 @@ class PlayerActivity : RemoteActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var playerView: PlayerView
+    private lateinit var touchOptions: Button
+    private var vodControlsVisible = false
     private lateinit var message: TextView
     private lateinit var numberEntry: TextView
     private lateinit var banner: View
@@ -93,7 +98,10 @@ class PlayerActivity : RemoteActivity() {
     private val observedRefreshGenerations = HashMap<Long, RefreshGeneration>()
     private val isLive get() = current?.kind == ItemKind.LIVE
 
-    private val hideBanner = Runnable { banner.visibility = View.GONE }
+    private val hideBanner = Runnable {
+        banner.visibility = View.GONE
+        updateTouchOptionsVisibility()
+    }
     private val recoveryObserver: () -> Unit = {
         val text = app.livePlayback.recoveryMessage
         if (text != null) showMessage(text, error = app.livePlayback.recoveryFailed)
@@ -104,6 +112,8 @@ class PlayerActivity : RemoteActivity() {
     }
     private val commitNumber = Runnable { commitDigits() }
     private var progressItem: MediaItem? = null
+    private var progressSessionToken: WatchSessionToken? = null
+    private var watchSessionToken: WatchSessionToken? = null
     private var progressReady = false
     private var progressGeneration = 0L
     private var fromBeginning = false
@@ -122,6 +132,11 @@ class PlayerActivity : RemoteActivity() {
         savePosition()
         cancelNextCountdown()
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        current?.let { playbackSourceAllowed(it) }
     }
 
     private val savePositionTick = object : Runnable {
@@ -163,11 +178,14 @@ class PlayerActivity : RemoteActivity() {
             if (width > 0 && overlay.layoutParams.width != width)
                 overlay.layoutParams = overlay.layoutParams.apply { this.width = width }
         }
-        findViewById<Button>(R.id.player_touch_options).apply {
-            visibility = if ((resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
-                Configuration.UI_MODE_TYPE_TELEVISION) View.GONE else View.VISIBLE
+        touchOptions = findViewById<Button>(R.id.player_touch_options).apply {
+            visibility = View.GONE
             setOnClickListener { showOptions() }
         }
+        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+            vodControlsVisible = visibility == View.VISIBLE
+            updateTouchOptionsVisibility()
+        })
         overlayList = findViewById(R.id.overlay_list)
         overlayAdapter = ItemAdapter(
             { _, pos -> hideOverlay(); if (pos != index) switchTo(pos) },
@@ -195,6 +213,7 @@ class PlayerActivity : RemoteActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.refreshCoordinator.generations.collect { generations ->
                     var item = current ?: return@collect
+                    if (!playbackSourceAllowed(item)) return@collect
                     if (item.isLocal || item.isCatchup) return@collect
                     val generation = generations[item.playlistId] ?: return@collect
                     val previous = observedRefreshGenerations[item.playlistId]
@@ -287,6 +306,9 @@ class PlayerActivity : RemoteActivity() {
 
     private fun loadIntent(i: Intent) {
         cancelNextCountdown()
+        // An explicit playback launch owns a new watch session; lifecycle/recovery does not.
+        watchSessionToken = null
+        catchupSourceIdentity = i.getStringExtra(EXTRA_CATCHUP_SOURCE_IDENTITY).orEmpty()
         fromBeginning = i.getBooleanExtra("vod_from_beginning", false)
         i.removeExtra("vod_from_beginning")
         queue = YourIptvApp.playQueue
@@ -392,6 +414,7 @@ class PlayerActivity : RemoteActivity() {
         } else if (item.kind == ItemKind.EPISODE && endedItem?.url == item.url) {
             // Backgrounding cancels auto-next. Returning must not silently restart a completed episode.
             progressItem = null
+            progressSessionToken = null
             progressReady = false
             if (allowedOrPrompt(item)) showEpisodeEndChoices(item, autoNext = false)
         } else startItem()
@@ -414,6 +437,7 @@ class PlayerActivity : RemoteActivity() {
 
     override fun onStop() {
         super.onStop()
+        touchOptions.visibility = View.GONE
         // HOME (not BACK) while a live channel plays: lets MainActivity restart it if a launcher clears this player.
         val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
         setLeftWhileWatchingLive(this, !isFinishing && !isChangingConfigurations && !inPip && isLive)
@@ -519,6 +543,7 @@ class PlayerActivity : RemoteActivity() {
         }
         player = null
         sharedPlayer = false
+        progressSessionToken = null
     }
 
     fun onRecordingTookConnection() {
@@ -527,7 +552,7 @@ class PlayerActivity : RemoteActivity() {
         showMessage("Playback stopped while recording uses this provider's only connection.\n\nOK: retry after recording   BACK: exit", error = true)
     }
 
-    private fun canStepEpisode(delta: Int) = current?.kind == ItemKind.EPISODE && (index + delta) in queue.indices
+    private fun canStepEpisode(delta: Int) = com.youriptv.app.data.EpisodePlaybackPolicy.adjacentIndex(queue, index, delta) >= 0
 
     private fun stepEpisode(delta: Int): Boolean {
         if (!canStepEpisode(delta)) return false
@@ -554,9 +579,27 @@ class PlayerActivity : RemoteActivity() {
         }
     }
 
+    /** Archive URLs belong to the exact source that created them, without becoming watch-history entries. */
+    private fun playbackSourceAllowed(item: MediaItem): Boolean {
+        val changed = if (item.isCatchup && !item.isLocal) {
+            !com.youriptv.app.data.PlaybackSessionPolicy.sourceUnchanged(catchupSourceIdentity,
+                app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity))
+        } else com.youriptv.app.data.WatchPolicy.supports(item) && item.watchScope.isNotBlank() &&
+            app.repo.playlist(item.playlistId)?.let(com.youriptv.app.data.WatchPolicy::scope) != item.watchScope
+        if (!changed) return true
+        ++progressGeneration
+        cancelNextCountdown()
+        player?.stop()
+        playingUrl = ""
+        showMessage(if (item.isCatchup) "The playlist account changed. Reopen this programme from the guide."
+            else "The playlist account changed. Reopen this title from Movies or Shows.", error = true)
+        return false
+    }
+
     /** A stale zapping list must never authorize an item under its previous category. */
     private fun refreshCurrentCatalogItem(): MediaItem? {
         val old = current ?: return null
+        if (!playbackSourceAllowed(old)) return null
         if (old.isLocal || old.isCatchup) return old
         val fresh = app.repo.itemByUrl(old.playlistId, old.url)?.let { com.youriptv.app.data.WatchPolicy.refreshed(old, it) }
         // Xtream episode details are intentionally not stored as catalog item rows.
@@ -575,15 +618,10 @@ class PlayerActivity : RemoteActivity() {
         val progressRequest = ++progressGeneration
         cancelNextCountdown()
         progressItem = null
+        progressSessionToken = null
         progressReady = false
         endedItem = null
         val item = refreshCurrentCatalogItem() ?: return
-        if (com.youriptv.app.data.WatchPolicy.supports(item) && item.watchScope.isNotBlank() &&
-            app.repo.playlist(item.playlistId)?.let(com.youriptv.app.data.WatchPolicy::scope) != item.watchScope) {
-            player?.stop()
-            showMessage("The playlist account changed. Reopen this title from Movies or Shows.", error = true)
-            return
-        }
         refreshAuthorization()
         if (!allowedOrPrompt(item)) return
         if (item.kind == ItemKind.LIVE && Scheduler.recordingUsesOnlyConnection(item.playlistId)) {
@@ -594,6 +632,7 @@ class PlayerActivity : RemoteActivity() {
         errorShown = false
         message.visibility = View.GONE
         retries = 0
+        finiteWindowRecoveries = 0
         probeRetried = false
         restartFrameSampling()
         val url = PlaybackFactory.streamUrl(item)
@@ -604,6 +643,11 @@ class PlayerActivity : RemoteActivity() {
         val restart = fromBeginning
         fromBeginning = false
         if (restart) app.repo.clearWatchProgress(item)
+        val sameWatchSession = app.repo.sameWatchSessionItem(watchSessionToken, item)
+        if (restart || !sameWatchSession) {
+            watchSessionToken = app.repo.beginWatchSession(item)
+        }
+        val sessionToken = watchSessionToken
         lifecycleScope.launch {
             val resumeAt = if (item.kind == ItemKind.LIVE || restart) 0L else withContext(Dispatchers.IO) { app.repo.resumePosition(item) }
             if (player !== p || current != item) return@launch
@@ -613,6 +657,7 @@ class PlayerActivity : RemoteActivity() {
             if (!allowedOrPrompt(item)) return@launch
             p.setMediaItem(PlaybackFactory.mediaItem(item), resumeAt)
             progressItem = item
+            progressSessionToken = sessionToken
             p.prepare()
             p.playWhenReady = true
             if (resumeAt > 0) Dialogs.toast(this@PlayerActivity, "Resuming from ${Format.duration(resumeAt)}")
@@ -621,7 +666,7 @@ class PlayerActivity : RemoteActivity() {
         playerView.controllerShowTimeoutMs = 4000
         timeBar()?.setKeyTimeIncrement(app.settings.skipSeconds * 1000L)
         if (item.kind == ItemKind.LIVE) {
-            app.settings.lastChannelUrl = item.url
+            app.settings.rememberLiveChannel(item)
             lifecycleScope.launch(Dispatchers.IO) { app.repo.recordHistory(item) }
         }
         showBanner()
@@ -666,21 +711,35 @@ class PlayerActivity : RemoteActivity() {
         if (endedItem == item) return
         val p = player ?: return
         endedItem = item
-        app.repo.saveWatchProgress(item, p.currentPosition, p.duration, ended = true)
+        val sessionToken = progressSessionToken
+        val position = p.currentPosition
+        val duration = p.duration
+        val observedAt = System.currentTimeMillis()
+        if (sessionToken != null && progressItem?.playlistId == item.playlistId && progressItem?.url == item.url)
+            app.repo.saveWatchProgress(item, position, duration, ended = true, sessionToken = sessionToken, observedAt = observedAt)
         if (item.kind != ItemKind.EPISODE) { finish(); return }
-        showEpisodeEndChoices(item, autoNext = app.settings.autoPlayNextEpisode)
+        val completed = com.youriptv.app.data.WatchPolicy.completed(position, duration, ended = true)
+        val nextIndex = com.youriptv.app.data.EpisodePlaybackPolicy.adjacentIndex(queue, index, 1)
+        val autoNext = app.settings.autoPlayNextEpisode
+        if (com.youriptv.app.data.EpisodePlaybackPolicy.endAction(completed, autoNext, nextIndex >= 0) ==
+            com.youriptv.app.data.EpisodePlaybackPolicy.EndAction.RETURN) {
+            finish() // Series details (or the existing caller) retains its season, focus and manual Next action.
+            return
+        }
+        showEpisodeEndChoices(item, autoNext, completed)
     }
 
-    private fun showEpisodeEndChoices(item: MediaItem, autoNext: Boolean) {
-        val confirmedComplete = app.repo.watchProgress(item)?.completed == true
-        val next = queue.getOrNull(index + 1)?.takeIf { it.kind == ItemKind.EPISODE && it.seriesKey == item.seriesKey }
+    private fun showEpisodeEndChoices(item: MediaItem, autoNext: Boolean,
+                                      confirmedComplete: Boolean = app.repo.watchProgress(item)?.completed == true) {
+        val nextIndex = com.youriptv.app.data.EpisodePlaybackPolicy.adjacentIndex(queue, index, 1)
+        val next = queue.getOrNull(nextIndex)
         val choices = if (next != null) arrayOf("Play next episode", "Return to episode list", "Exit playback")
             else arrayOf("Return to episode list", "Exit playback")
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(if (confirmedComplete) "Episode finished" else "Playback ended before completion")
             .setItems(choices) { _, choice ->
                 cancelNextCountdown()
-                if (next != null && choice == 0) switchTo(index + 1)
+                if (next != null && choice == 0) stepEpisode(1)
                 else if (choice == choices.lastIndex) {
                     startActivity(android.content.Intent(this, MainActivity::class.java)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -696,7 +755,14 @@ class PlayerActivity : RemoteActivity() {
             val countdown = object : Runnable {
                 override fun run() {
                     if (nextDialog !== dialog || isFinishing || current != item || !dialog.isShowing) return
-                    if (seconds == 0) { cancelNextCountdown(); switchTo(index + 1); return }
+                    if (!app.settings.autoPlayNextEpisode) { cancelNextCountdown(); finish(); return }
+                    if (seconds == 0) {
+                        cancelNextCountdown()
+                        if (com.youriptv.app.data.EpisodePlaybackPolicy.adjacentIndex(queue, index, 1) == nextIndex)
+                            switchTo(nextIndex)
+                        else finish()
+                        return
+                    }
                     dialog.setTitle("Next: S${next.season} E${next.episode} in ${seconds--}s · Cancel to stay")
                     handler.postDelayed(this, 1000)
                 }
@@ -708,22 +774,35 @@ class PlayerActivity : RemoteActivity() {
 
     private fun savePosition() {
         val item = progressItem ?: return
+        val sessionToken = progressSessionToken ?: return
         val p = player ?: return
-        if (item.kind == ItemKind.LIVE || !progressReady || current?.url != item.url) return
+        if (item.kind == ItemKind.LIVE || !progressReady || current?.url != item.url || current?.playlistId != item.playlistId) return
         // Read Media3 only on its main looper; the store owns persistence beyond this Activity.
-        app.repo.saveWatchProgress(item, p.currentPosition, p.duration, endedItem == item)
+        val position = p.currentPosition
+        val duration = p.duration
+        val observedAt = System.currentTimeMillis()
+        app.repo.saveWatchProgress(item, position, duration, endedItem == item, sessionToken = sessionToken, observedAt = observedAt)
     }
 
     // ---------------- Errors ----------------
 
     private fun handleError(e: PlaybackException) {
         val p = player ?: return
+        if (current?.let { !playbackSourceAllowed(it) } == true) return
         if (app.livePlayback.owns(p) && (app.livePlayback.hasPendingRestart || app.livePlayback.recoveryFailed)) return
-        if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+        val behindWindow = e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+        if (behindWindow) {
             val item = current
-            if (item != null && item.kind == ItemKind.LIVE && !item.isCatchup) app.livePlayback.retryAutomatically(p, item, 0L)
-            else { p.seekToDefaultPosition(); p.prepare() }
-            return
+            if (item != null && item.kind == ItemKind.LIVE && !item.isCatchup) {
+                app.livePlayback.retryAutomatically(p, item, 0L)
+                return
+            }
+            if (com.youriptv.app.data.PlaybackSessionPolicy.canRecoverFiniteWindow(finiteWindowRecoveries)) {
+                finiteWindowRecoveries++
+                p.seekToDefaultPosition()
+                p.prepare()
+                return
+            }
         }
         var cause: Throwable? = e.cause
         var httpCode = 0
@@ -740,7 +819,7 @@ class PlayerActivity : RemoteActivity() {
         )
         val accessDenied = httpCode in listOf(401, 403, 456, 458, 509)
         // A refused request right after zapping usually means the previous stream still holds the provider's line.
-        val maxRetries = if (accessDenied) 2 else if (httpCode != 0) 1 else if (decoderProblem) 0 else 3
+        val maxRetries = if (behindWindow) 0 else if (accessDenied) 2 else if (httpCode != 0) 1 else if (decoderProblem) 0 else 3
         if (retries < maxRetries) {
             retries++
             showMessage("Reconnecting… ($retries/$maxRetries)", error = false)
@@ -748,7 +827,7 @@ class PlayerActivity : RemoteActivity() {
             if (failedItem != null && failedItem.kind == ItemKind.LIVE && !failedItem.isCatchup) {
                 app.livePlayback.retryAutomatically(p, failedItem, 1500L * retries)
             } else handler.postDelayed({
-                if (player === p && current == failedItem) p.prepare()
+                if (player === p && current == failedItem && failedItem != null && playbackSourceAllowed(failedItem)) p.prepare()
             }, 1500L * retries)
             return
         }
@@ -792,6 +871,7 @@ class PlayerActivity : RemoteActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { StreamDiagnosis.probe(url, ua) }
             if (current !== item || !errorShown) return@launch
+            if (!playbackSourceAllowed(item)) return@launch
             android.util.Log.i("YourIPTV", "Stream diagnosis: ${result.kind} http=${result.httpCode} host=${result.host}")
             if (accessDenied && result.kind == StreamDiagnosis.Kind.MEDIA_OK) {
                 // The provider now serves the stream, so the earlier refusal was a busy connection slot, not the account.
@@ -827,6 +907,8 @@ class PlayerActivity : RemoteActivity() {
 
     private fun retry() {
         val item = current
+        if (item != null && !playbackSourceAllowed(item)) return
+        finiteWindowRecoveries = 0
         if (item != null && item.kind == ItemKind.LIVE && Scheduler.recordingUsesOnlyConnection(item.playlistId)) {
             showMessage("This provider's only connection is being used by a recording.\n\nOK: retry after recording   BACK: exit", error = true)
             return
@@ -843,6 +925,13 @@ class PlayerActivity : RemoteActivity() {
             if (item != null && item.kind == ItemKind.LIVE && !item.isCatchup) {
                 if (allowedOrPrompt(item)) sessionRestart(it, item)
             } else {
+                // Retry is an explicit replay. Passive recoveries retain their original revision instead.
+                if (item != null) {
+                    watchSessionToken = app.repo.beginWatchSession(item)
+                    progressItem = item
+                    progressSessionToken = watchSessionToken
+                    endedItem = null
+                }
                 if (it.playbackState == Player.STATE_ENDED) it.seekToDefaultPosition()
                 it.prepare()
                 it.playWhenReady = true
@@ -886,6 +975,7 @@ class PlayerActivity : RemoteActivity() {
         progress.visibility = View.GONE
         updateBadges()
         banner.visibility = View.VISIBLE
+        updateTouchOptionsVisibility()
         handler.postDelayed(hideBanner, if (item.kind == ItemKind.LIVE) 6000 else 3500)
         if (item.kind != ItemKind.LIVE) return
         lifecycleScope.launch {
@@ -911,6 +1001,18 @@ class PlayerActivity : RemoteActivity() {
 
     private fun toggleBanner() {
         if (banner.visibility == View.VISIBLE) { handler.removeCallbacks(hideBanner); banner.visibility = View.GONE } else showBanner()
+        updateTouchOptionsVisibility()
+    }
+
+    private fun updateTouchOptionsVisibility() {
+        if (!::touchOptions.isInitialized || !::banner.isInitialized || !::overlay.isInitialized) return
+        val television = (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+            Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        touchOptions.visibility = if (PlayerControlsVisibility.touchOptionsVisible(
+                television, inPip, isLive, banner.visibility == View.VISIBLE, vodControlsVisible,
+                overlay.visibility == View.VISIBLE))
+            View.VISIBLE else View.GONE
     }
 
     private fun updateBadges() {
@@ -937,6 +1039,7 @@ class PlayerActivity : RemoteActivity() {
     private fun showOverlay() {
         val item = current ?: return
         banner.visibility = View.GONE
+        touchOptions.visibility = View.GONE
         findViewById<TextView>(R.id.overlay_title).text = if (queue.size > 1) item.group else item.name
         lifecycleScope.launch {
             val favs = withContext(Dispatchers.IO) { app.repo.favorites(item.playlistId).map { it.url }.toHashSet() }
@@ -960,6 +1063,7 @@ class PlayerActivity : RemoteActivity() {
     }
 
     private fun showCurrentStreamFullscreen() {
+        if (current?.let { !playbackSourceAllowed(it) } == true) return
         refreshCurrentMetadataForReturn()
         handler.removeCallbacks(hideBanner)
         handler.removeCallbacks(commitNumber)
@@ -968,6 +1072,7 @@ class PlayerActivity : RemoteActivity() {
         banner.visibility = View.GONE
         hideOverlay()
         playerView.hideController()
+        touchOptions.visibility = View.GONE
         if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
             refreshAuthorization()
             current?.let { allowedOrPrompt(it) }
@@ -979,6 +1084,10 @@ class PlayerActivity : RemoteActivity() {
     private fun showOptions() {
         val item = current ?: return
         val p = player ?: return
+        handler.removeCallbacks(hideBanner)
+        banner.visibility = View.GONE
+        playerView.hideController()
+        touchOptions.visibility = View.GONE
         val opts = ArrayList<Pair<String, () -> Unit>>()
         if (canStepEpisode(1)) opts.add("Next episode: ${queue[index + 1].name}" to { stepEpisode(1) })
         if (canStepEpisode(-1)) opts.add("Previous episode: ${queue[index - 1].name}" to { stepEpisode(-1) })
@@ -1148,6 +1257,7 @@ class PlayerActivity : RemoteActivity() {
         banner.visibility = View.GONE
         hideOverlay()
         playerView.hideController()
+        touchOptions.visibility = View.GONE
         try {
             enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
         } catch (e: IllegalStateException) {
@@ -1157,11 +1267,13 @@ class PlayerActivity : RemoteActivity() {
 
     private fun setControllerEnabled(enabled: Boolean) {
         playerView.useController = enabled
-        // VOD's PlayerView owns the full-screen accessibility action. Keep its controls
-        // and the Options button exposed without a second identical container target.
+        // VOD's PlayerView owns the full-screen accessibility action. Its visibility
+        // listener also hides the touch-only Options button when the controls disappear.
         // Live playback still exposes the root's banner action. Touch listeners stay intact.
         findViewById<View>(R.id.root).importantForAccessibility =
             if (enabled) View.IMPORTANT_FOR_ACCESSIBILITY_NO else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (!enabled) vodControlsVisible = false
+        updateTouchOptionsVisibility()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -1172,6 +1284,7 @@ class PlayerActivity : RemoteActivity() {
         } else {
             setControllerEnabled(!isLive)
         }
+        updateTouchOptionsVisibility()
     }
 
     // ---------------- Number entry ----------------
@@ -1224,6 +1337,7 @@ class PlayerActivity : RemoteActivity() {
             banner.visibility == View.VISIBLE && isLive && !intent.getBooleanExtra(EXTRA_FROM_PREVIEW, false) -> {
                 handler.removeCallbacks(hideBanner)
                 banner.visibility = View.GONE
+                updateTouchOptionsVisibility()
             }
             !isLive && playerView.isControllerFullyVisible -> playerView.hideController()
             else -> finish()
@@ -1285,6 +1399,8 @@ class PlayerActivity : RemoteActivity() {
     private fun openGuide(item: MediaItem) {
         startActivity(
             Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_GUIDE_PLAYLIST, item.playlistId)
+                .putExtra(MainActivity.EXTRA_GUIDE_SOURCE_IDENTITY, app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity))
                 .putExtra(MainActivity.EXTRA_GUIDE_GROUP, item.group)
                 .putExtra(MainActivity.EXTRA_GUIDE_CHANNEL, item.url)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1384,6 +1500,7 @@ class PlayerActivity : RemoteActivity() {
 
     companion object {
         const val EXTRA_INDEX = "index"
+        const val EXTRA_CATCHUP_SOURCE_IDENTITY = "catchup_source_identity"
         const val EXTRA_UNLOCKED_GROUP = "unlocked_group"
         const val EXTRA_AUTHORIZATION_STAMP = "authorization_stamp"
         const val EXTRA_FROM_PREVIEW = "from_preview"
@@ -1419,6 +1536,7 @@ class PlayerActivity : RemoteActivity() {
                 YourIptvApp.playQueue = target.queue
                 a.startActivity(Intent(a, PlayerActivity::class.java)
                     .putExtra(EXTRA_INDEX, target.index)
+                    .putExtra(EXTRA_CATCHUP_SOURCE_IDENTITY, target.catchupSourceIdentity)
                     .putExtra(EXTRA_RETURN_TO_STREAM, true)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }

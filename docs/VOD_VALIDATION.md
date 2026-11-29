@@ -1,4 +1,6 @@
-# 1.1.0 / code 51 validation
+# Historical 1.1.0 / code 51 validation
+
+This retained historical report does not certify the independent 1.1.2/code55 restoration. In particular, its former cross-project policies and device results describe that earlier candidate only. Current implementation and fresh validation are recorded separately.
 
 This is the next independently prepared release candidate. Customer baseline was 1.0.9/code44; the submitted Play closed-test baseline was 1.0.9/code50. No submitted Play artifact was replaced, no Console release changed, and no APK distributed by this preparation. The owner will push and publish manually.
 

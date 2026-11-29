@@ -17,7 +17,7 @@ class YourIptvLoginTest {
         val p = requireNotNull(YourIptvLogin.newPlaylist("sample-user", "sample-password"))
         assertEquals(0L, p.id)
         assertEquals("YourIPTV", p.name)
-        assertEquals("http://cw-25.com", p.url)
+        assertEquals("http://youriptv.stream", p.url)
         assertEquals(SourceType.XTREAM, p.type)
         assertEquals("", p.epgUrl)
         assertEquals("", p.userAgent)
@@ -45,7 +45,7 @@ class YourIptvLoginTest {
     @Test fun enteredSpecialCharactersUseTheExistingXtreamEncoding() {
         val p = requireNotNull(YourIptvLogin.newPlaylist(" user+&@/ ", " p+&/=?# "))
         assertEquals(
-            "http://cw-25.com/player_api.php?username=user%2B%26%40%2F&password=+p%2B%26%2F%3D%3F%23+&action=get_live_streams",
+            "http://youriptv.stream/player_api.php?username=user%2B%26%40%2F&password=+p%2B%26%2F%3D%3F%23+&action=get_live_streams",
             XtreamUrls.api(p.url, p.username, p.password, "get_live_streams"),
         )
     }
@@ -53,7 +53,7 @@ class YourIptvLoginTest {
     @Test fun defaultProviderGuideUsesTheSameFixedServerAndCredentials() {
         val p = requireNotNull(YourIptvLogin.newPlaylist("user+name", "p&word"))
         assertEquals(
-            "http://cw-25.com/xmltv.php?username=user%2Bname&password=p%26word",
+            "http://youriptv.stream/xmltv.php?username=user%2Bname&password=p%26word",
             XtreamUrls.xmltv(p.url, p.username, p.password),
         )
         assertEquals("", p.epgUrl)
@@ -61,7 +61,7 @@ class YourIptvLoginTest {
 
     @Test fun accountMatchingAndLimitsUseOrdinaryProviderRules() {
         val p = requireNotNull(YourIptvLogin.newPlaylist("sample-user", "sample-password"))
-        val existing = Playlist(9L, "Existing provider", SourceType.XTREAM, "http://CW-25.com:80/", "sample-user", "sample-password")
+        val existing = Playlist(9L, "Existing provider", SourceType.XTREAM, "http://YOURIPTV.STREAM:80/", "sample-user", "sample-password")
         assertTrue(ConnectionLimit.sameAccount(p, existing))
         assertFalse(ConnectionLimit.sameAccount(p, existing.copy(username = "someone-else")))
         assertEquals(0, ConnectionLimit.effective(p, emptyList()))

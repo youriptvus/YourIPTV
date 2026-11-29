@@ -13,8 +13,8 @@ android {
         minSdk = 23
         targetSdk = 36
         // Shared VOD resume and series navigation; preserve the official package and signing identity.
-        versionCode = (project.findProperty("updateTestVersionCode") as String?)?.toInt() ?: 51
-        versionName = (project.findProperty("updateTestVersionName") as String?) ?: "1.1.0"
+        versionCode = (project.findProperty("updateTestVersionCode") as String?)?.toInt() ?: 55
+        versionName = (project.findProperty("updateTestVersionName") as String?) ?: "1.1.2"
         val updateTestOrigin = (project.findProperty("updateTestOrigin") as String?).orEmpty()
         val updateTestBackupOrigin = (project.findProperty("updateTestBackupOrigin") as String?).orEmpty()
         val updateManifest = if (updateTestOrigin.isEmpty()) {
@@ -33,8 +33,11 @@ android {
         buildConfigField("String", "UPDATE_TEST_BACKUP_ORIGIN", "\"$updateTestBackupOrigin\"")
     }
 
-    // Release signing is read from the untracked keystore.properties at the project root.
-    val keystoreFile = rootProject.file("keystore.properties")
+    // Preserve the existing customer identity. Private properties may stay outside source.
+    // Existing project-local configurations remain supported; no key is generated here.
+    val externalSigning = providers.environmentVariable("YOURIPTV_CUSTOMER_SIGNING_PROPERTIES").orNull
+    val keystoreFile = externalSigning?.let { rootProject.file(it) }
+        ?: rootProject.file("keystore.properties")
     val releaseSigning = if (keystoreFile.exists()) {
         val props = Properties().apply { keystoreFile.inputStream().use { load(it) } }
         signingConfigs.create("release") {

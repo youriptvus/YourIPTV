@@ -70,6 +70,8 @@ object Branding {
         val name = displayName(context)
         val company = companyBlock(context)
         val companySection = if (company.isBlank()) "" else "\n$company\n"
+        val settingsNotice = "Settings Lock is off by default unless previously set. The Settings master PIN controls changes to the lock and custom PIN. Existing security choices are preserved on compatible upgrades."
+        val updateNotice = "$name checks official GitHub releases, with youriptv.us as the backup, when automatic updates are enabled."
         return """$free
 
 FREE FOR EVERYONE
@@ -82,10 +84,11 @@ WHAT STILL APPLIES (NOT APP LICENSING)
 • Device: available codecs, resolution, frame rate, HDR, and picture-in-picture depend on your device and Android version.
 • Android: some features (such as picture-in-picture) require Android 8.0 or newer.
 • Parental PIN: if you set a PIN, locked groups require it. "Block adult categories" hides adult groups in every playlist, and playlist management can be locked too. Parental and custom Settings PINs are stored as salted hashes on this device.
-• Settings: protection is always on. A permanent shared master or an optional custom Settings PIN opens Settings; only the master can manage the custom PIN. The master is built into the app and is not a private owner credential or a parental override. About is available without a PIN from the main menu.
+• Settings: $settingsNotice About is available without a PIN from the main menu.
+• Updates: $updateNotice
 
 PRIVACY
-• Playlists, credentials, favorites, history, and guide data are stored only on this device and sent only to the provider servers you configure.
+• Playlists, credentials, favorites, history, and guide data are stored in the app sandbox. Network requests go to configured provider, guide, stream and artwork servers. Explicit backups contain readable credentials.
 • $name has no analytics, advertising, or accounts.
 $companySection
 OPEN-SOURCE LIBRARIES (Apache License 2.0)

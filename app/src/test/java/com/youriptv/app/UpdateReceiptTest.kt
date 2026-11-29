@@ -10,6 +10,23 @@ class UpdateReceiptTest {
     private fun receipt(store: Store, code: Long = 27, name: String = "0.5.3") = UpdateReceipt(code, name, store)
 
     @Test
+    fun independent112ReceiptUsesItsBundledNotesAcrossDirectUpgrades() {
+        for (target in listOf(44L, 52L, 54L, 55L)) {
+            val store = Store(target)
+            val updated = receipt(store, code = 55, name = "1.1.2")
+            val shown = updated.current()!!
+            assertEquals(55L, shown.installedCode)
+            assertEquals("1.1.2", shown.installedName)
+            assertTrue(shown.changes.any { it.contains("fullscreen") })
+            assertTrue(shown.changes.any { it.contains("independent") })
+            assertNull(shown.credit)
+            assertEquals(shown, receipt(store, code = 55, name = "1.1.2").current())
+            updated.acknowledge(shown)
+            assertNull(updated.current())
+        }
+    }
+
+    @Test
     fun firstInstallNeverClaimsThatAnUpdateCompleted() {
         assertNull(receipt(Store()).current())
     }

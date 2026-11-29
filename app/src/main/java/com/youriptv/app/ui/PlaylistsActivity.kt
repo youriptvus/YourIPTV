@@ -103,7 +103,7 @@ class PlaylistsActivity : ListActivity() {
         setEnabled(addPlaylist, !busy)
         if (!busy) listSubtitle.text =
             "${PlaylistEditActivity.SETTINGS_LOCK_MESSAGE} OK selects a playlist; MENU or long-press OK shows more options."
-        setEmpty(if (all.isEmpty()) "No playlists yet. Choose \"Add playlist\" for an M3U URL, Xtream Codes login, or YourIPTV username and password." else null)
+        setEmpty(if (all.isEmpty()) "No playlists yet. Choose \"Add playlist\" for an authorized M3U URL or Xtream Codes provider login." else null)
         if (all.isEmpty()) addPlaylist.requestFocus() else list.post { if (authorizedToken() != null) list.getChildAt(0)?.requestFocus() }
     }
 

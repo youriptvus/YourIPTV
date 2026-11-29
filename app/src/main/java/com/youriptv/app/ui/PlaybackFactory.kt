@@ -35,9 +35,10 @@ object PlaybackFactory {
         val appContext = context.applicationContext
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
-            .setAllowCrossProtocolRedirects(true)
+            .setAllowCrossProtocolRedirects(false)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
+        val dataSource = SecureDataSourceFactory(DefaultDataSource.Factory(appContext, http))
         val extractors = LiveTsExtractorsFactory(
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
         )
@@ -61,7 +62,7 @@ object PlaybackFactory {
             })
         }
         val player = ExoPlayer.Builder(appContext, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, http), extractors))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, extractors))
             .setLoadControl(loadControl)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
