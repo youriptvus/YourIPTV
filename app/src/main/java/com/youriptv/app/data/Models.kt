@@ -54,6 +54,10 @@ data class MediaItem(
     val catchupSource: String = "",
     /** Set only for in-memory archive playback items; these are never written to history. */
     val isCatchup: Boolean = false,
+    /** In-memory source channel for rechecking an archive's current category and availability. */
+    val catchupChannelUrl: String = "",
+    val catchupProgramStart: Long = 0,
+    val catchupProgramEnd: Long = 0,
     /** Set for local recordings; these are never written to history or favorites. */
     val isLocal: Boolean = false,
     /** In-memory detail context; identities do not depend on translated titles or SQLite row ids. */

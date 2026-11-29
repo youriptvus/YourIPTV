@@ -80,10 +80,10 @@ object Catchup {
     }
 
     private fun xtreamStyle(url: String): String? {
-        val m = Regex("""^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\d+)(?:\.(m3u8|ts))?$""", RegexOption.IGNORE_CASE).find(url) ?: return null
-        val (host, user, pass, id, rawExt) = m.destructured
+        val m = Regex("""^(https?://[^/]+)/(?:live/)?([^/]+)/([^/]+)/(\d+)(?:\.(m3u8|ts))?(\?.*)?$""", RegexOption.IGNORE_CASE).find(url) ?: return null
+        val (host, user, pass, id, rawExt, query) = m.destructured
         val ext = rawExt.ifEmpty { "ts" }
-        return "$host/timeshift/$user/$pass/{duration:60}/{Y}-{m}-{d}:{H}-{M}/$id.$ext"
+        return "$host/timeshift/$user/$pass/{duration:60}/{Y}-{m}-{d}:{H}-{M}/$id.$ext$query"
     }
 
     private val placeholder = Regex("""\$?\{([a-zA-Z-]+)(?::([^}]*))?\}""")

@@ -71,6 +71,33 @@ class M3uCatchupTest {
     }
 
     @Test
+    fun xtreamArchiveEnrichmentRetainsEncodedQueryToken() {
+        val live = "https://panel.example:8443/live/user%2B1/p%2Fword/123.ts?token=a%2Fb%2B%3D&device=id%20one"
+        val (days, type, source) = Catchup.fromXtreamArchive(live, mapOf("123" to 2))!!
+        assertEquals(2, days)
+        assertEquals(
+            "https://panel.example:8443/timeshift/user%2B1/p%2Fword/60/2027-01-15:08-00/123.ts?token=a%2Fb%2B%3D&device=id%20one",
+            Catchup.m3uUrl(type, source, live, start, end, now),
+        )
+    }
+
+    @Test
+    fun xtreamStyleHlsRetainsQueryAndExtension() {
+        assertEquals(
+            "http://panel.example/timeshift/u/p/60/2027-01-15:08-00/9.m3u8?token=token%2Bvalue&format=original",
+            Catchup.m3uUrl("xc", "", "http://panel.example/live/u/p/9.m3u8?token=token%2Bvalue&format=original", start, end, now),
+        )
+    }
+
+    @Test
+    fun xtreamStyleBareStreamWithQueryDefaultsToTs() {
+        assertEquals(
+            "https://panel.example/timeshift/u/p/60/2027-01-15:08-00/321.ts?token=opaque%3D%3D",
+            Catchup.m3uUrl("xc", "", "https://panel.example/u/p/321?token=opaque%3D%3D", start, end, now),
+        )
+    }
+
+    @Test
     fun dateAndDivisorPlaceholders() {
         assertEquals("20270115-080000", Catchup.expand("{Y}{m}{d}-{H}{M}{S}", start, end, now))
         assertEquals("2027-01-15 08:00:00", Catchup.expand("{utc:Y-m-d H:M:S}", start, end, now))
@@ -86,6 +113,8 @@ class M3uCatchupTest {
         assertNull(Catchup.m3uUrl("append", "", "http://h/live/1.ts", start, end, now))
         assertNull(Catchup.m3uUrl("flussonic", "", "http://h/stream", start, end, now))
         assertNull(Catchup.m3uUrl("xc", "", "http://h/notxtream", start, end, now))
+        assertNull(Catchup.m3uUrl("xc", "", "http://h/live/u/p/not-a-stream.ts?token=a", start, end, now))
+        assertNull(Catchup.m3uUrl("xc", "", "http://h/live/u/p/123.ts/extra?token=a", start, end, now))
     }
 
     @Test

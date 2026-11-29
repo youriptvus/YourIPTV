@@ -68,8 +68,11 @@ for the app's automatic-update permissions.
 | Version source | Independent defaults in `app/build.gradle.kts` |
 | Workflow | Local edits, local APK builds, authorized ADB checks, owner manual GitHub publication |
 | Publication | Local preparation only; a source version does not establish a published download |
-| Local validation | 499 release unit tests in 66 classes passed; release lint has 0 errors and 314 warnings; debug and officially signed release APKs built |
-| Device scope | Signed customer upgrade tested on an authorized Android TV; the owner's Play-installed phone remains read-only |
+| Local validation | 520 release unit tests in 68 classes passed; release lint has 0 errors and 314 warnings; debug and officially signed release APKs built |
+| Device scope | Authorized Android TV/API 34; earlier actual playback, audio, history, restart and refresh evidence is separated from final corrected-APK device checks in the validation record |
+| Verification record | [Current code55 results and limits](docs/RELEASE_VALIDATION_1_1_2.md), with tested-build boundaries and unverified cases |
+
+Code55 corrects the playlist manager's guide-update label and preserves a held Back press across Android window changes. Returning to an archive, movie or episode can retain its exact position and paused/playing choice in memory; a current live preview takes priority, and normal cold startup still uses the remembered live channel. M3U Xtream-style archive links retain query tokens and their original stream format. Source/category and parental checks remain effective on return. The [validation record](docs/RELEASE_VALIDATION_1_1_2.md) tracks final device checks separately from earlier restoration evidence and explicit verification limits.
 
 ## Historical release status
 

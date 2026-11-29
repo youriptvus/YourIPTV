@@ -22,15 +22,33 @@ object Nav {
     fun hasCurrentStream(a: Activity): Boolean {
         val app = YourIptvApp.instance
         if (!app.isTrustedBuild || a.isFinishing || a.isDestroyed) return false
-        if (PlayerActivity.hasCurrentStream()) return true
-        val item = app.livePlayback.rememberedStream() ?: return false
-        return !app.settings.isGroupHidden(item.group)
+        val lastLive = app.livePlayback.rememberedStream()
+        return FinitePlaybackMemory.target(PlayerActivity.hasCurrentStream(), currentPreview() != null,
+            finiteReturn() != null, lastLive != null && !app.settings.isGroupHidden(lastLive.group)) !=
+            FinitePlaybackMemory.ReturnTarget.NONE
     }
 
     fun returnToCurrentStream(a: Activity): Boolean {
         val app = YourIptvApp.instance
         if (!app.isTrustedBuild || a.isFinishing || a.isDestroyed) return false
         if (PlayerActivity.returnToCurrentStream(a)) {
+            markStreamReturn(a)
+            return true
+        }
+        currentPreview()?.let { preview ->
+            if (Scheduler.recordingUsesOnlyConnection(preview.playlistId)) {
+                Dialogs.toast(a, "This provider's only connection is being used by a recording.")
+                return true
+            }
+            return fullscreenPreview(a).also { if (it) markStreamReturn(a) }
+        }
+        finiteReturn()?.let { remembered ->
+            if (Scheduler.recordingUsesOnlyConnection(remembered.item.playlistId)) {
+                Dialogs.toast(a, "This provider's only connection is being used by a recording.")
+                return true
+            }
+            // No old PIN grant is supplied. The player rechecks the current source/category and asks afresh.
+            play(a, remembered.queue, remembered.index, finiteReturn = remembered)
             markStreamReturn(a)
             return true
         }
@@ -48,6 +66,36 @@ object Nav {
         // A released player needs a normal launch and a fresh parental check; remembered PIN grants are not kept.
         open(a, item, session.rememberedQueue(item)) { markStreamReturn(a) }
         return true
+    }
+
+    private fun currentPreview(): MediaItem? {
+        val app = YourIptvApp.instance
+        return app.livePlayback.current?.takeIf {
+            !app.settings.isGroupHidden(it.group) && app.livePlayback.isCurrentAuthorized(it)
+        }
+    }
+
+    /** Resolves source identity and current category without granting playback authorization. */
+    internal fun finiteReturn(value: FinitePlaybackMemory.Snapshot? = YourIptvApp.instance.finitePlayback.remembered()): FinitePlaybackMemory.Snapshot? {
+        val app = YourIptvApp.instance
+        if (value == null || !app.finitePlayback.isCurrent(value)) return null
+        val item = value.item
+        val source = app.repo.playlist(item.playlistId)
+        val fresh = finiteSourceItem(item)
+        return FinitePlaybackMemory.refreshed(value, source?.let(app.repo::sourceIdentity), fresh,
+            fresh?.let { app.settings.isGroupHidden(it.group) } ?: true).also {
+            if (it == null) app.finitePlayback.discard(value)
+        }
+    }
+
+    internal fun finiteSourceItem(item: MediaItem): MediaItem? {
+        val repo = YourIptvApp.instance.repo
+        return when {
+            item.isLocal -> null
+            item.isCatchup -> item.catchupChannelUrl.takeIf { it.isNotBlank() }?.let { repo.itemByUrl(item.playlistId, it) }
+            else -> repo.itemByUrl(item.playlistId, item.url) ?: if (item.kind == ItemKind.EPISODE && item.seriesUrl.isNotBlank())
+                repo.itemByUrl(item.playlistId, item.seriesUrl)?.takeIf { it.kind == ItemKind.SERIES } else null
+        }
     }
 
     private fun markStreamReturn(a: Activity) {
@@ -125,7 +173,8 @@ object Nav {
     }
 
     /** [unlockedGroup] is a locked group the user has just entered the parental PIN for; every other locked group asks again. */
-    fun play(a: Activity, queue: List<MediaItem>, index: Int, unlockedGroup: String? = null, fromBeginning: Boolean = false) {
+    internal fun play(a: Activity, queue: List<MediaItem>, index: Int, unlockedGroup: String? = null,
+                      fromBeginning: Boolean = false, finiteReturn: FinitePlaybackMemory.Snapshot? = null) {
         val catchupIdentity = queue.getOrNull(index)?.takeIf { it.isCatchup && !it.isLocal }
             ?.let { YourIptvApp.instance.repo.playlist(it.playlistId) }
             ?.let(YourIptvApp.instance.repo::sourceIdentity).orEmpty()
@@ -142,6 +191,7 @@ object Nav {
                 .putExtra("vod_from_beginning", fromBeginning)
                 .putExtra(PlayerActivity.EXTRA_UNLOCKED_GROUP, unlockedGroup)
                 .putExtra(PlayerActivity.EXTRA_AUTHORIZATION_STAMP, YourIptvApp.instance.settings.restrictionStamp())
+                .putExtra(PlayerActivity.EXTRA_FINITE_RETURN_TOKEN, finiteReturn?.token ?: 0L)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         )
     }

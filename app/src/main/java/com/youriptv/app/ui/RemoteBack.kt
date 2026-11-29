@@ -13,23 +13,22 @@ import com.youriptv.app.YourIptvApp
 /** Physical remote Back holds; Android's touch/predictive Back dispatch remains unchanged. */
 @SuppressLint("GestureBackNavigation")
 object RemoteBack {
-    private var consumedHold: Long? = null
+    private val continuation = BackHoldContinuation()
 
     internal fun enabled(activity: Activity) =
         YourIptvApp.instance.isTrustedBuild && activity !is AppUpdateActivity
 
-    internal fun consumeHold(downTime: Long) { consumedHold = downTime }
+    internal fun consumeHold(downTime: Long) { continuation.capture(downTime) }
 
     // A captured press can finish in another window after navigation or focus loss.
     internal fun consumeContinuation(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_BACK) return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            consumedHold = null
-            return false
-        }
-        if (consumedHold != event.downTime) return false
-        if (event.action == KeyEvent.ACTION_UP) consumedHold = null
-        return true
+        return continuation.consume(
+            downTime = event.downTime,
+            initialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0,
+            release = event.action == KeyEvent.ACTION_UP,
+            canceled = event.isCanceled,
+        )
     }
 
     /** Call after show(): dialogs receive key events in their own window, ahead of the Activity. */

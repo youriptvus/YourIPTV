@@ -21,6 +21,7 @@ class YourIptvApp : Application() {
     internal var brandStatus = BrandIntegrity.Result.OK
         private set
     internal val isTrustedBuild get() = signingStatus == SigningStatus.TRUSTED && brandStatus == BrandIntegrity.Result.OK
+    internal val finitePlayback = com.youriptv.app.ui.FinitePlaybackMemory()
     lateinit var repo: Repository
         private set
     lateinit var settings: Settings

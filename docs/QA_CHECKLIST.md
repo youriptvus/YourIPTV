@@ -1,5 +1,16 @@
 # YourIPTV - QA checklist (full hands-on pass)
 
+## 1.1.2 independent customer verification (version code 55) - November 28, 2026
+
+The current result matrix is [code55 release validation](RELEASE_VALIDATION_1_1_2.md). It separates earlier restoration evidence from the guide-status, held-Back, finite-return and M3U archive corrections and the final corrected APK. The older checklist sections below remain historical evidence and do not certify this build.
+
+- [x] Fresh configured host suite: **520 tests / 68 classes**, no failures, errors or skips; release lint **0 errors / 314 warnings**; debug and officially signed release assembly passed. The complete unit suite ran again after all current code55 corrections, including canceled-window Back continuation, finite return ownership/position/paused state/source validation and M3U query preservation.
+- [x] Earlier code55 TV evidence confirms sampled decoded movie/episode video, separate captured app-output audio, real episode-end countdown/automatic next playback, show-grouped history, completed/partial episode rails, manual next, episode play from beginning, cold restart, automatic startup EPG and manual catalog/EPG refresh with watch state retained.
+- [x] The corrected playlist-manager guide-status row was physically checked against an actual committed EPG success time.
+- [x] Earlier code55 Settings checks observed Lock Off, master-only Settings PIN management and separate parental management prompts; prompts were canceled without PIN or protection changes. Saved playback/refresh preferences were preserved.
+
+Use the current validation matrix for the final corrected-APK classification, artifact inventory and unverified cases. A passing host suite alone does not mark prolonged Back, archive return after activity interruption, movie/episode return, preview priority or current/past archive playback as physically verified on the final APK.
+
 ## 1.0.5 protected playlist management (version code 36) - November 11, 2026
 
 The owner approved one protected Settings visit across Settings, the playlist manager and editor,

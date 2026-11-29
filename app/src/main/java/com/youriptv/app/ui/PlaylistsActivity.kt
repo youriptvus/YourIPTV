@@ -125,7 +125,7 @@ class PlaylistsActivity : ListActivity() {
         if (p.accountStatus.isNotBlank()) acct += "Provider account: ${p.accountStatus}"
         if (p.expiresAt > 0) acct += "provider expiry ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(p.expiresAt))}"
         if (p.maxConnections > 0) acct += "provider allows ${p.maxConnections} simultaneous stream${if (p.maxConnections == 1) "" else "s"}"
-        val epg = app.settings.epgUpdated(p.id).let { if (it > 0) "guide updated ${Format.dayTime(it)}" else "guide not downloaded" }
+        val epg = p.epgLastUpdated.let { if (it > 0) "guide updated ${Format.dayTime(it)}" else "guide not downloaded" }
         val active = if (p.id == app.settings.activePlaylistId) "ACTIVE · " else ""
         return p.name to (active + parts.joinToString(" · ") + "\n" + (acct + epg).joinToString(" · "))
     }

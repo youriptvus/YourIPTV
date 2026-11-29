@@ -117,6 +117,11 @@ class PlayerActivity : RemoteActivity() {
     private var progressReady = false
     private var progressGeneration = 0L
     private var fromBeginning = false
+    private val finiteResume = FinitePlaybackMemory.ResumeOnce()
+    private var fullscreenToken = 0L
+    private var attachedSourceIdentity = ""
+    private var attachedPlaylistId = Long.MIN_VALUE
+    private var pausedFinite: FinitePlaybackMemory.Snapshot? = null
     private var nextDialog: androidx.appcompat.app.AlertDialog? = null
     private var nextTick: Runnable? = null
     private var endedItem: MediaItem? = null
@@ -129,9 +134,47 @@ class PlayerActivity : RemoteActivity() {
     }
 
     override fun onPause() {
+        pausedFinite = captureFinitePlayback()
         savePosition()
         cancelNextCountdown()
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        (captureFinitePlayback() ?: pausedFinite?.takeIf(app.finitePlayback::isCurrent))
+            ?.let { outState.putLong(EXTRA_FINITE_RETURN_TOKEN, it.token) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun captureFinitePlayback(): FinitePlaybackMemory.Snapshot? {
+        val item = current ?: return null
+        val p = player ?: return null
+        if (p.currentMediaItem?.mediaId != item.url) return null
+        if (p.playbackState == Player.STATE_IDLE) {
+            app.finitePlayback.forget(fullscreenToken)
+            return null
+        }
+        val source = app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity)
+        if (source != attachedSourceIdentity) {
+            app.finitePlayback.forget(fullscreenToken)
+            return null
+        }
+        return app.finitePlayback.capture(fullscreenToken, queue, index, p.currentMediaItem?.mediaId,
+            p.currentPosition, p.playWhenReady, attachedSourceIdentity,
+            p.playbackState == Player.STATE_ENDED || endedItem == item)
+    }
+
+    private fun loadFinitePlayback(value: FinitePlaybackMemory.Snapshot) {
+        queue = value.queue
+        index = value.index
+        previousIndex = -1
+        catchupSourceIdentity = if (value.item.isCatchup) value.sourceIdentity else ""
+        attachedSourceIdentity = value.sourceIdentity
+        attachedPlaylistId = value.item.playlistId
+        fromBeginning = false
+        finiteResume.set(value.resume)
+        unlockedGroups.clear()
+        authorizedStamp = app.settings.restrictionStamp()
     }
 
     override fun onResume() {
@@ -201,7 +244,12 @@ class PlayerActivity : RemoteActivity() {
         // Retire it first: two players would exceed single-connection providers and play two audio streams.
         active?.get()?.takeIf { it !== this }?.retire()
         active = java.lang.ref.WeakReference(this)
-        loadIntent(intent)
+        val savedToken = savedInstanceState?.getLong(EXTRA_FINITE_RETURN_TOKEN, 0L) ?: 0L
+        if (savedToken != 0L) {
+            val value = app.finitePlayback.remembered()?.takeIf { it.token == savedToken }?.let(Nav::finiteReturn)
+            if (value == null) { finish(); return }
+            loadFinitePlayback(value)
+        } else loadIntent(intent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = handlePlayerBack()
         })
@@ -292,6 +340,7 @@ class PlayerActivity : RemoteActivity() {
         setIntent(intent)
         savePosition()
         loadIntent(intent)
+        if (isFinishing) return
         val p = player
         if (p != null) {
             val shared = current?.let { it.kind == ItemKind.LIVE && !it.isCatchup } == true
@@ -306,11 +355,23 @@ class PlayerActivity : RemoteActivity() {
 
     private fun loadIntent(i: Intent) {
         cancelNextCountdown()
+        finiteResume.clear()
+        pausedFinite = null
+        attachedSourceIdentity = ""
+        attachedPlaylistId = Long.MIN_VALUE
         // An explicit playback launch owns a new watch session; lifecycle/recovery does not.
         watchSessionToken = null
         catchupSourceIdentity = i.getStringExtra(EXTRA_CATCHUP_SOURCE_IDENTITY).orEmpty()
         fromBeginning = i.getBooleanExtra("vod_from_beginning", false)
         i.removeExtra("vod_from_beginning")
+        val returnToken = i.getLongExtra(EXTRA_FINITE_RETURN_TOKEN, 0L)
+        i.removeExtra(EXTRA_FINITE_RETURN_TOKEN)
+        if (!fromBeginning && returnToken != 0L) {
+            val value = app.finitePlayback.remembered()?.takeIf { it.token == returnToken }?.let(Nav::finiteReturn)
+            if (value == null) { finish(); return }
+            loadFinitePlayback(value)
+            return
+        }
         queue = YourIptvApp.playQueue
         if (queue.isEmpty()) { finish(); return }
         index = i.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, queue.size - 1)
@@ -387,7 +448,17 @@ class PlayerActivity : RemoteActivity() {
         super.onStart()
         app.livePlayback.ownerStarted(this)
         setLeftWhileWatchingLive(this, false)
-        if (queue.isEmpty()) return
+        if (isFinishing || queue.isEmpty()) return
+        if (player == null && pausedFinite != null) {
+            val token = pausedFinite!!.token
+            val value = app.finitePlayback.remembered()?.takeIf { it.token == token }?.let(Nav::finiteReturn)
+            pausedFinite = null
+            if (value == null) {
+                showMessage("Previous playback is no longer available. Reopen it from its list or guide.", error = true)
+                return
+            }
+            loadFinitePlayback(value)
+        }
         if (hasStartedOnce && isLive) adoptLiveSession()
         hasStartedOnce = true
         val item = refreshCurrentCatalogItem() ?: return
@@ -399,6 +470,9 @@ class PlayerActivity : RemoteActivity() {
         refreshAuthorization()
         if (reuse) {
             if (allowedOrPrompt(item)) {
+                fullscreenToken = app.finitePlayback.beginPlayback()
+                attachedSourceIdentity = app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity).orEmpty()
+                attachedPlaylistId = item.playlistId
                 playingUrl = PlaybackFactory.streamUrl(item)
                 setControllerEnabled(false)
                 val p = player
@@ -581,7 +655,10 @@ class PlayerActivity : RemoteActivity() {
 
     /** Archive URLs belong to the exact source that created them, without becoming watch-history entries. */
     private fun playbackSourceAllowed(item: MediaItem): Boolean {
-        val changed = if (item.isCatchup && !item.isLocal) {
+        val changedSource = FinitePlaybackMemory.eligible(item) && attachedPlaylistId == item.playlistId &&
+            attachedSourceIdentity.isNotBlank() &&
+            app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity) != attachedSourceIdentity
+        val changed = changedSource || if (item.isCatchup && !item.isLocal) {
             !com.youriptv.app.data.PlaybackSessionPolicy.sourceUnchanged(catchupSourceIdentity,
                 app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity))
         } else com.youriptv.app.data.WatchPolicy.supports(item) && item.watchScope.isNotBlank() &&
@@ -600,16 +677,23 @@ class PlayerActivity : RemoteActivity() {
     private fun refreshCurrentCatalogItem(): MediaItem? {
         val old = current ?: return null
         if (!playbackSourceAllowed(old)) return null
-        if (old.isLocal || old.isCatchup) return old
-        val fresh = app.repo.itemByUrl(old.playlistId, old.url)?.let { com.youriptv.app.data.WatchPolicy.refreshed(old, it) }
-        // Xtream episode details are intentionally not stored as catalog item rows.
-        if (fresh == null && old.kind == ItemKind.EPISODE) return old
+        if (old.isLocal) return old
+        val source = if (old.isCatchup || old.kind == ItemKind.EPISODE) Nav.finiteSourceItem(old)
+            else app.repo.itemByUrl(old.playlistId, old.url)
+        val fresh = when {
+            old.isCatchup -> source?.takeIf { it.kind == ItemKind.LIVE && it.url == old.catchupChannelUrl &&
+                Catchup.available(it.catchupDays, old.catchupProgramStart, old.catchupProgramEnd, System.currentTimeMillis()) }
+                ?.let { old.copy(group = it.group) }
+            old.kind == ItemKind.EPISODE && source?.kind == ItemKind.SERIES -> old.copy(group = source.group)
+            else -> source?.takeIf { it.kind == old.kind }?.let { com.youriptv.app.data.WatchPolicy.refreshed(old, it) }
+        }
         if (fresh == null || app.settings.isGroupHidden(fresh.group)) {
             player?.stop()
             playingUrl = ""
             showMessage("This item is no longer available in this list.", error = true)
             return null
         }
+        if (fresh.group != old.group) unlockedGroups.clear()
         if (fresh != old) queue = queue.mapIndexed { at, row -> if (at == index) fresh else row }
         return fresh
     }
@@ -642,6 +726,7 @@ class PlayerActivity : RemoteActivity() {
         android.util.Log.i("YourIPTV", "Start ${item.kind} stream as ${if (url.contains(".m3u8", true)) "HLS" else "progressive/TS"}; buffer ${app.settings.bufferMs} ms; sw decode ${app.settings.preferSoftwareDecoding}")
         val restart = fromBeginning
         fromBeginning = false
+        if (restart) finiteResume.clear()
         if (restart) app.repo.clearWatchProgress(item)
         val sameWatchSession = app.repo.sameWatchSessionItem(watchSessionToken, item)
         if (restart || !sameWatchSession) {
@@ -649,17 +734,23 @@ class PlayerActivity : RemoteActivity() {
         }
         val sessionToken = watchSessionToken
         lifecycleScope.launch {
-            val resumeAt = if (item.kind == ItemKind.LIVE || restart) 0L else withContext(Dispatchers.IO) { app.repo.resumePosition(item) }
+            val rememberedResume = finiteResume.peek(item)
+            val resumeAt = if (item.kind == ItemKind.LIVE || restart) 0L else rememberedResume?.positionMs
+                ?: withContext(Dispatchers.IO) { app.repo.resumePosition(item) }
             if (player !== p || current != item) return@launch
             if (item.kind != ItemKind.LIVE && progressRequest != progressGeneration) return@launch
             if (refreshCurrentCatalogItem() != item) { startItem(); return@launch }
             refreshAuthorization()
             if (!allowedOrPrompt(item)) return@launch
-            p.setMediaItem(PlaybackFactory.mediaItem(item), resumeAt)
+            val resume = finiteResume.take(item)
+            p.setMediaItem(PlaybackFactory.mediaItem(item), resume?.positionMs ?: resumeAt)
+            fullscreenToken = app.finitePlayback.beginPlayback()
+            attachedSourceIdentity = app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity).orEmpty()
+            attachedPlaylistId = item.playlistId
             progressItem = item
             progressSessionToken = sessionToken
             p.prepare()
-            p.playWhenReady = true
+            p.playWhenReady = resume?.playWhenReady ?: true
             if (resumeAt > 0) Dialogs.toast(this@PlayerActivity, "Resuming from ${Format.duration(resumeAt)}")
         }
         setControllerEnabled(item.kind != ItemKind.LIVE)
@@ -674,6 +765,8 @@ class PlayerActivity : RemoteActivity() {
 
     private fun switchTo(newIndex: Int) {
         if (newIndex !in queue.indices) return
+        finiteResume.clear()
+        pausedFinite = null
         savePosition()
         previousIndex = index
         index = newIndex
@@ -709,6 +802,9 @@ class PlayerActivity : RemoteActivity() {
             return
         }
         if (endedItem == item) return
+        app.finitePlayback.forget(fullscreenToken)
+        pausedFinite = null
+        finiteResume.clear()
         val p = player ?: return
         endedItem = item
         val sessionToken = progressSessionToken
@@ -1054,12 +1150,9 @@ class PlayerActivity : RemoteActivity() {
 
     private fun refreshCurrentMetadataForReturn() {
         val item = current ?: return
-        if (item.isLocal || item.isCatchup || item.kind == ItemKind.LIVE) return
-        val fresh = app.repo.itemByUrl(item.playlistId, item.url) ?: return
-        if (fresh.kind != item.kind || fresh.group == item.group) return
-        // A provider refresh can move a movie/episode into a locked category without changing the settings stamp.
-        unlockedGroups.clear()
-        queue = queue.toMutableList().apply { this[index] = item.copy(group = fresh.group) }
+        if (item.isLocal || item.kind == ItemKind.LIVE) return
+        // The shared refresh also drops old grants when the current catalogue category changed.
+        refreshCurrentCatalogItem()
     }
 
     private fun showCurrentStreamFullscreen() {
@@ -1505,6 +1598,7 @@ class PlayerActivity : RemoteActivity() {
         const val EXTRA_AUTHORIZATION_STAMP = "authorization_stamp"
         const val EXTRA_FROM_PREVIEW = "from_preview"
         const val EXTRA_RETURN_TO_STREAM = "return_to_stream"
+        const val EXTRA_FINITE_RETURN_TOKEN = "finite_return_token"
         private val ASPECTS = listOf("Fit", "Zoom (crop)", "Stretch")
         private var active: java.lang.ref.WeakReference<PlayerActivity>? = null
         private const val KEY_LEFT_LIVE = "left_while_watching_live"
@@ -1515,6 +1609,11 @@ class PlayerActivity : RemoteActivity() {
             val p = target.player ?: return@takeIf false
             val mediaId = p.currentMediaItem?.mediaId ?: return@takeIf false
             if (item.kind != ItemKind.LIVE || item.isCatchup) {
+                val session = target.app.livePlayback
+                if (session.current?.let { !target.app.settings.isGroupHidden(it.group) && session.isCurrentAuthorized(it) } == true ||
+                    p.playbackState == Player.STATE_ENDED)
+                    return@takeIf false
+                if (target.refreshCurrentCatalogItem() == null) return@takeIf false
                 return@takeIf CurrentStreamReturn.canReusePlayer(item, mediaId, false, null, null)
             }
             val session = target.app.livePlayback

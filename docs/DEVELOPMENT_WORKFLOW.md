@@ -17,9 +17,10 @@ Develop and build YourIPTV in this repository on the owner's Windows computer. G
 Use JDK 21, Android SDK Platform 36 and Build-Tools 36.0.0 with the checked-in Gradle wrapper. Configure the SDK through an environment variable or private `local.properties`. No additional repository is required.
 
 ```powershell
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
-.\gradlew.bat testReleaseUnitTest lintRelease assembleRelease
+.\gradlew.bat testReleaseUnitTest lintRelease assembleDebug assembleRelease
 ```
+
+This project configures host unit tests against the release source variant. `testReleaseUnitTest` is the complete configured host suite; `testDebugUnitTest` is not an available task. Debug assembly does not establish a physical-device or instrumentation test pass.
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. A configured release build produces `app/build/outputs/apk/release/app-release.apk`; an unsigned release is not a distributable update. Unit and lint reports are under `app/build/reports/`. These are ordinary local tasks, without a distribution selector.
 

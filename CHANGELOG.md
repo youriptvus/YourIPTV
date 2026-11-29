@@ -13,8 +13,13 @@ This file mirrors [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 - Default next-episode autoplay to On when no preference was saved; preserve an explicitly saved Off choice.
 - Retain the owner artwork with proportional icon and TV-banner fitting.
 - Keep Settings Lock off by default where no explicit choice or existing PIN protection requires otherwise; parental controls remain independent.
+- Correct the playlist manager's guide-update status to read the committed playlist EPG success time instead of an unwritten legacy preference.
+- Preserve a held Back press through Android's old-window key cancellation, so its later release does not immediately leave full-screen playback for the guide.
+- Retain archive, movie and episode position and paused/playing choice in memory when returning from the guide or an activity interruption. Prefer a current live preview over an unrelated saved stream, preserve normal last-live startup, and recheck the source, current category and parental authorization before restoring playback.
+- Preserve query tokens and the original HLS/TS format when building M3U Xtream-style archive links, including stream IDs without an extension.
 - Use the standalone application version defaults and standard local APK outputs. Retire cross-repository comparison instructions; no automatic source synchronization or release/deployment pipeline is part of this project.
-- Version code55 exceeds the retained local code54 history. Fresh local validation passed 499 release unit tests in 66 classes, release lint with no errors (314 warnings), debug/release assembly and official customer signing verification. The signed customer APK upgraded an authorized TV directly from code51 without uninstalling or clearing data. The Play-installed phone remains read-only; code55 has not been installed on it. Historical results below remain separate from this candidate's checks. Publication is manual and pending.
+- Version code55 exceeds the retained local code54 history. Fresh local validation passed 520 release unit tests in 68 classes, release lint with no errors (314 warnings), debug/release assembly and official customer signing verification. An earlier customer code55 APK upgraded an authorized TV directly from code51 without uninstalling or clearing data. The Play-installed phone remains read-only; code55 has not been installed on it. Historical results below remain separate from this candidate's checks. Publication is manual and pending.
+- Earlier code55 TV evidence includes actual episode-end autoplay, decoded movie/episode video and captured app-output audio, show-level history, cold restart and catalog/guide refresh. The complete host suite ran again after the guide-status, held-Back, finite-return and M3U archive corrections. See [code55 validation](docs/RELEASE_VALIDATION_1_1_2.md) for final corrected-APK device checks, tested-build boundaries and limits.
 
 ## 1.1.0 (version code 51)
 

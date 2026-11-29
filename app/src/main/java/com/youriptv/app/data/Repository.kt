@@ -473,7 +473,8 @@ class Repository(context: Context) : java.io.Closeable {
                 )
             SourceType.M3U -> Catchup.m3uUrl(ch.catchupType, ch.catchupSource, ch.url, prog.start, prog.end, now) ?: return null
         }
-        return ch.copy(id = 0, kind = ItemKind.MOVIE, name = "${prog.title} · ${ch.name}", url = url, isCatchup = true)
+        return ch.copy(id = 0, kind = ItemKind.MOVIE, name = "${prog.title} · ${ch.name}", url = url,
+            isCatchup = true, catchupChannelUrl = ch.url, catchupProgramStart = prog.start, catchupProgramEnd = prog.end)
     }
 
     /** Downloads only; the coordinator may share this private file across matching sources. */
