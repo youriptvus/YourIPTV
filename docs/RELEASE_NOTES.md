@@ -1,21 +1,57 @@
-# Release notes
+# YourIPTV release notes
 
-## 1.1.2 (version code 55) - independent local restoration candidate
+## 1.1.4 (version code 57) - local source candidate
 
-- Use the owner-approved `http://youriptv.stream` server for the built-in YourIPTV login shortcut; credentials are entered by the user.
-- Restore this repository as the independent local development and build project, with owner-managed GitHub source and release publication.
-- Keep package/signing identity, customer updates and source presets, HTTP/HTTPS M3U and Xtream support, saved playlists and guide data.
-- Retain reviewed playback-options auto-hide, full-screen return/navigation, current-guide-time, catch-up and last-live restoration work together with VOD/series history, resume and optional autoplay.
-- Default next-episode autoplay to On when no preference was saved; preserve an explicitly saved Off choice.
-- Retain the owner artwork with proportional icon and TV-banner fitting.
-- Keep Settings Lock off by default where no explicit choice or existing PIN protection requires otherwise; parental controls remain independent.
-- Correct the playlist manager's guide-update status to read the committed playlist EPG success time instead of an unwritten legacy preference.
-- Preserve a held Back press through Android's old-window key cancellation, so its later release does not immediately leave full-screen playback for the guide.
-- Retain archive, movie and episode position and paused/playing choice in memory when returning from the guide or an activity interruption. Prefer a current live preview over an unrelated saved stream, preserve normal last-live startup, and recheck the source, current category and parental authorization before restoring playback.
-- Preserve query tokens and the original HLS/TS format when building M3U Xtream-style archive links, including stream IDs without an extension.
-- Use the standalone application version defaults and standard local APK outputs. Retire cross-repository comparison instructions; no automatic source synchronization or release/deployment pipeline is part of this project.
-- Version code55 exceeds the retained local code54 history. Fresh local validation passed 520 release unit tests in 68 classes, release lint with no errors (314 warnings), debug/release assembly and official customer signing verification. An earlier customer code55 APK upgraded an authorized TV directly from code51 without uninstalling or clearing data. The Play-installed phone remains read-only; code55 has not been installed on it. Historical results below remain separate from this candidate's checks. Publication is manual and pending.
-- Earlier code55 TV evidence includes actual episode-end autoplay, decoded movie/episode video and captured app-output audio, show-level history, cold restart and catalog/guide refresh. The complete host suite ran again after the guide-status, held-Back, finite-return and M3U archive corrections. See [code55 validation](RELEASE_VALIDATION_1_1_2.md) for final corrected-APK device checks, tested-build boundaries and limits.
+- Remember the previous live channel across app restarts and intervening movie or series playback. Right during full-screen Live TV recalls it without treating non-live playback as a channel change.
+- Restore TV category/row selection and preview context across guide and full-screen transitions.
+- Use U.S. English for app-owned wording, including program and favorites; provider-supplied titles and guide text remain as delivered.
+- Add About > YourIPTV Support with an explicit Open action, external download link and manual installation/setup/session instructions. Screen sharing, optional remote control and stopping support remain user controlled.
+- Retain the earlier playlist authentication/retry, current-time guide, catch-up and held-Back/full-screen return corrections. Settings Lock remains off by default unless an existing saved choice or protection requires it.
+- Use a per-install Admin PIN for protection changes in both deliveries. Preserve existing local PINs and saved lock choices; Admin storage failures stop setup or replacement without authorizing the protected action.
+- Customer delivery supports device-specific owner-managed recovery through existing protected PIN fields, without a separate recovery control or embedded universal override. Authenticated Android management must provision a signed policy; Play delivery rejects these recovery credentials.
+- Prepare Play and customer releases independently at matching version 1.1.4/code57. Play uses Google Play updates; the customer APK keeps its updater. No automatic repository synchronization is introduced.
+- New affected verification passed 69 customer cases, the Play managed-recovery rejection case, and 14 owner-tool cases; both release lint checks completed without errors. Earlier host, native, UI and playback results are retained at their actual scope. These are targeted results, not a fresh complete-suite or managed-device provisioning pass. Final signed-artifact verification and publication are separate steps.
+- Ordinary QA observations verified saved domain-only Xtream import, guide completion/current-slot display, held-Back full-screen return, Right channel swaps and recall after restart. The owner confirmed moving video and sound for customer East/West and Play East samples; the extra equivalent Play West observation was omitted at owner request. Completed checks were not rerun, and these samples do not establish broad provider/device compatibility or a playback soak.
+- This source candidate remains local and unpublished. Previous artifacts and Play testers, groups, tracks and opt-in links remain unchanged. No final production-signed pair or release metadata is certified. See [1.1.4 validation](RELEASE_VALIDATION_1_1_4.md) for current checks and limits; historical test totals do not certify this candidate.
+
+## 1.1.3 (version code 56) - local production candidate
+
+- Keep held Back active across Android window changes so releasing the key does not immediately leave full-screen playback.
+- Restore movie, episode and catch-up position and paused/playing state after returning from the guide or a temporary interruption. Prefer the current live preview and recheck source, category and parental restrictions.
+- Preserve provider query parameters in compatible M3U catch-up links and display the committed guide-update time.
+- Explain rejected credentials, expired/disabled accounts, malformed provider responses and connection failures separately, without exposing private connection details.
+- Retry failed saves in the same playlist entry, preserve working data and the prior active playlist, and stop account-dependent guide requests after an account rejection until corrected. Explicit independent guides remain usable.
+- Let the guide follow current time during ordinary refresh/resume while preserving deliberate past/future browsing until Jump to now or an explicit guide opening.
+- Preserve the existing Play package, signing configuration, automatic-protection compatibility, Settings Lock defaults and saved user choices. No customer updater or video-capture exclusion is added to Play.
+- Development is local on a separate candidate branch. Phone checks and additional December 21 Android TV checks are recorded. TV checks verified actual provider login/retry, live switching and held-Back return, current/past catch-up, movie resume, episode completion/autoplay and paused episode return; remaining TV checks are documented. The signed Play bundle, verification APK and metadata passed identity, signature and payload checks. The owner identified the unsuccessful phone HEVC attempts as expired-account failures; they do not establish an application decoder defect. Catch-up startup delays retain their recorded scope. No upload, publication or tester/track changes have occurred. The existing 1.1.2/code54 artifacts remain unchanged.
+
+## Historical migration preparation (superseded)
+
+- Establish one shared phone/TV source with selected Play and customer delivery hooks, controlled one-way source export and explicitly authorized local dual release preparation.
+- Repository automation has not been activated remotely. The existing 1.1.1/code52 release and closed test remain active while the separately authorized 1.1.2 hotfix proceeds through submission.
+
+## 1.1.2 (version code 54)
+
+- Apply the owner-provided launcher icons, Android TV banner and Play artwork with proportional fitting and adaptive-icon safe areas. Code53 is a preserved superseded draft; the corrected artwork candidate uses code54.
+
+- Hide the Playback options touch button when the Live information banner or movie/episode controls auto-hide. Tapping the video restores the controls and options together on phones.
+- Keep the touch-only button hidden on Android TV, in picture-in-picture and while the channel list is open. Remote playback options remain accessible.
+- Preserve the same package, signing identity, playlists, saved settings and watch progress. This is an update to the existing closed-testing track; testers, groups and opt-in links stay unchanged.
+
+## 1.1.1 (version code 52)
+
+- Group episode history under one parent-series entry while retaining every episode resume point; movie history remains individual.
+- Preserve explicit watched/unwatched/reset actions against stale player checkpoints and keep playback observations in their original order.
+- Show green episode progress bars and the last-watched episode alongside the resume target.
+- Autoplay Next Episode defaults ON unless explicitly configured; a public Playback switch preserves saved OFF choices. Finished series never wrap to episode one.
+- Play channel catch-up directly through the archive player and restore the last live channel on launcher re-entry from any screen, including across playlist browsing.
+- Restore held-Back return to full-screen playback on Android 16 while preserving normal short-Back navigation.
+- Open the live guide at the current time and programme; manual past/future browsing remains stable until the guide is reopened.
+
+
+- Accept explicit HTTP and HTTPS M3U, Xtream and guide addresses without silently rewriting the provider scheme.
+- Fix Play imports, artwork and playback for user-selected HTTP sources. HTTPS certificate validation and downgrade-redirect protection remain enabled.
+- Validate source addresses before saving, with matching URL handling in both distributions. Existing playlists, Settings PIN choices and watch progress are retained.
 
 ## 1.1.0 (version code 51)
 
@@ -28,6 +64,34 @@
 - Progress saves every five seconds and on pause, seek and navigation. Ordered app-owned writes survive an Activity closing; playlist refreshes retain progress when content identity remains stable.
 - Phone and TV use the same player and progress logic. Phone navigation supports rotation, safe screen insets and touch playback options.
 - Preserve Live TV recovery, guide/playlist refresh, source limits, parental controls and existing account configuration. No decoder engine change or player feature paywall.
+
+The submitted **1.0.9/code50** closed-test release and its artifacts remain unchanged. This candidate is prepared independently; upload is manual. Play retains minSdk24, HTTPS transport, external signing and automatic-protection compatibility.
+
+---
+
+# Google Play 1.0.9 (proposed code 48)
+
+November 17, 2026. Owner-approved independent Play preparation; code 48 remains subject to Console upload-history verification. [Current source/release status](../GooglePlay-v1.0.9/CURRENT_STATUS.md).
+
+- Reject an HTTP catalog response that ends before its advertised Content-Length, even when its last delivered text is a complete M3U entry. Count raw encoded response bytes before gzip decoding and require complete gzip EOF validation.
+- Require HTTPS for provider, playlist, guide, media and artwork connections; block HTTP source input, cleartext traffic and HTTPS-to-HTTP redirects. Existing HTTP-only sources need provider-supplied HTTPS addresses. Final secure-candidate verification is in progress.
+- Preserve the shared player, Settings Lock defaults, provider limits and parental protections; no decoder change is included.
+- This is a local source-integrity correction with release verification in progress. It does not establish or fix the historical TV full-catalog EOF cause or the first private subset-stream stall. No new device pass is claimed.
+- The owner reports the separate encoder/playback issue was server-side and has asked this Play work to disregard it. No encoder/decoder change is included; the separate historical investigation records remain outside Play scope.
+
+## Historical Play 1.0.9 / code 45 preparation
+
+Independent import from official v1.0.9/code44, commit0612c0acb500f096da5cfb766f6e7f0a012c4ba8. Fresh Settings Lock defaults OFF; saved/ambiguous upgraded security remains protected. Local salted Admin enrollment replaces universal embedded master for fresh state. Direct APK updating and preset customer-provider setup are removed. One package/player/AAB serves phone/tablet/TV. Parental restrictions, provider limits, live TS recovery, Right previous channel and refresh defaults retained.
+
+The old code 45 artifacts/source archive and measured test records remain historical and unchanged. They predate the source-integrity guard and cannot validate it. See the current-status link above for the active code 48 preparation and remaining owner gates. No Play approval/publication or compatible enrollment is claimed.
+
+---
+
+## Imported customer history ? historical reference
+
+Below describes the customer distribution only. Its APK updater, preset provider, default-ON instructions, past publication state and test totals do not describe or certify this Play candidate.
+
+# Release notes
 
 ## 1.0.9 (version code 44)
 
@@ -117,7 +181,7 @@ Parental PINs, stored restrictions and reset policy are unchanged; About stays p
 If the guide storage window changes during an import, its outdated publication is rejected and
 the previous committed guide is kept. A later manual or scheduled retry uses the current window.
 
-Initial 1.0.7 validation: **394 tests / 55 classes**, **142 isolated native SQLite/policy checks**, and **43 offline archived-updater checks** passed. The final signed APK retains the official certificate and exact existing permissions. On 192.168.1.150, an in-place ADB retest preserved data and pulled installed bytes matched. Scoped menu/logo, public About/parental, protected EPG wording and 7/7 picker, background relock, master-authorized Off/combined/On and real provider guide-refresh checks passed. The Settings lock was restored **On**. Sound is assumed. No fresh phone, actual automatic download/install/success-popup, seven elapsed days of retention or uninterrupted long-duration playback pass is claimed. Publication remains with the owner.
+Initial 1.0.7 validation: **394 tests / 55 classes**, **142 isolated native SQLite/policy checks**, and **43 offline archived-updater checks** passed. The final signed APK retains the official certificate and exact existing permissions. On the authorized test device, an in-place ADB retest preserved data and pulled installed bytes matched. Scoped menu/logo, public About/parental, protected EPG wording and 7/7 picker, background relock, master-authorized Off/combined/On and real provider guide-refresh checks passed. The Settings lock was restored **On**. Sound is assumed. No fresh phone, actual automatic download/install/success-popup, seven elapsed days of retention or uninterrupted long-duration playback pass is claimed. Publication remains with the owner.
 
 The final TV-caption cleanup reran all **394 tests / 55 classes** and **43 offline archived-updater checks**. The exact signed revision was installed without clearing data; three fresh TV checks cover the visible logo without its caption, public Settings, the protected PIN prompt and public About. The earlier 142 native checks and 13 broader TV checks are prior-candidate evidence, reused with byte-identical executable DEX and all 22 native fixture data-source files unchanged; they were not rerun for this layout-only change.
 
@@ -192,7 +256,7 @@ See [Settings security](SETTINGS_SECURITY.md) and [QA evidence](QA_CHECKLIST.md)
 
 Thanks to Dylan B. for the suggestions for the current build.
 
-The shortcut uses the fixed server **http://cw-25.com**, playlist name **YourIPTV**, the existing
+The shortcut uses the fixed server **[customer-only provider preset removed in Play project]**, playlist name **YourIPTV**, the existing
 Xtream source type, provider guide and default User-Agent. It asks for no server, playlist name,
 guide URL or User-Agent. Stale hidden values from other setup choices cannot redirect it.
 An authorized working provider account is still required; no credentials, content or account
@@ -208,7 +272,7 @@ branding-centralization failure; it was corrected before the fresh complete pass
 reports remain preserved separately. The official package/signing identity, seven permissions,
 update routes, public About, Settings/parental restrictions and provider limits remain.
 
-The owner restricted physical testing to 192.168.1.150. All three TV connection attempts,
+The owner restricted physical testing to the authorized test device. All three TV connection attempts,
 including an owner-ready retry, failed with Windows socket error 10013; independent TCP
 connection also failed. No 1.0.4 device installation, live shortcut login, navigation/playback,
 automatic download/install or successful-update popup was tested. Phone tests were not performed

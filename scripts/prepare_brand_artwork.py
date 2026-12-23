@@ -1,8 +1,9 @@
-"""Prepare proportional Android resources from this project's owner-supplied PNG masters."""
+"""Create proportional Android/Play exports from the owner's unchanged PNG masters."""
 from pathlib import Path
 import argparse
 import hashlib
 import json
+import shutil
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,22 +15,10 @@ def sha(path):
 
 def contain(image, size, *, transparent=False):
     scale = min(size[0] / image.width, size[1] / image.height)
-    fitted = image.resize(
-        (max(1, int(image.width * scale)), max(1, int(image.height * scale))),
-        Image.Resampling.LANCZOS,
-    )
-    canvas = Image.new('RGBA' if transparent else 'RGB', size,
-                       (0, 0, 0, 0) if transparent else '#05080d')
+    fitted = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))), Image.Resampling.LANCZOS)
+    canvas = Image.new('RGBA' if transparent else 'RGB', size, (0, 0, 0, 0) if transparent else '#05080d')
     canvas.paste(fitted, ((size[0] - fitted.width) // 2, (size[1] - fitted.height) // 2))
     return canvas
-
-
-def local_output(root, relative):
-    path = root / relative
-    if not path.resolve().is_relative_to(root.resolve()):
-        raise ValueError('Artwork output must stay inside this project.')
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
 
 
 def prepare(source, root=ROOT):
@@ -41,9 +30,9 @@ def prepare(source, root=ROOT):
             images[name] = loaded.convert('RGBA')
     icon = images[names[0]]
     wallpaper = images[names[2]]
-    if icon.size != (1024, 1024) or images[names[1]].size != (512, 512):
-        raise ValueError('Expected the original 1024px and 512px square icon masters.')
-    resource_root = Path('app/src/main/res')
+    banner = images[names[3]]
+    assert icon.size == (1024, 1024) and images[names[1]].size == (512, 512)
+    res = root / 'app/src/main/res'
     files = []
     for density, size in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
         square = contain(icon, (size, size), transparent=True)
@@ -52,41 +41,39 @@ def prepare(source, root=ROOT):
         ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
         round_icon.putalpha(mask)
         for prefix in ('mipmap-', 'mipmap-television-'):
-            for name, artwork in [('ic_launcher.png', square), ('ic_launcher_round.png', round_icon)]:
-                path = local_output(root, resource_root / (prefix + density) / name)
-                artwork.save(path)
+            directory = res / (prefix + density)
+            directory.mkdir(parents=True, exist_ok=True)
+            for name, image in [('ic_launcher.png', square), ('ic_launcher_round.png', round_icon)]:
+                path = directory / name
+                image.save(path)
                 files.append(path)
-        # A 108dp adaptive foreground is clipped to a 72dp viewport. Keep the complete
-        # square master inside the central 66dp safe area so common masks retain the title.
+        # Android clips a 72dp viewport from a 108dp foreground. Keep the complete
+        # square master within the central 66dp safe area so all title letters survive masks.
         side = round(size * 108 / 48)
         safe = round(side * 66 / 108)
         foreground = Image.new('RGBA', (side, side), (0, 0, 0, 0))
         fitted = contain(icon, (safe, safe), transparent=True)
         foreground.paste(fitted, ((side - safe) // 2, (side - safe) // 2))
-        path = local_output(root, resource_root / ('mipmap-' + density) / 'ic_launcher_foreground.png')
+        path = res / ('mipmap-' + density) / 'ic_launcher_foreground.png'
         foreground.save(path)
         files.append(path)
     for density, size in [('xhdpi', (320, 180)), ('xxxhdpi', (640, 360))]:
-        path = local_output(root, resource_root / ('drawable-' + density) / 'banner.png')
+        path = res / ('drawable-' + density) / 'banner.png'
         contain(wallpaper, size).save(path)
         files.append(path)
-    exports = []
-    for path in files:
-        with Image.open(path) as exported:
-            dimensions = list(exported.size)
-        exports.append({'file': path.relative_to(root).as_posix(),
-                        'sha256': sha(path), 'size': dimensions})
-    provenance = {
-        'ownerSupplied': True,
-        'aiUsed': True,
-        'method': 'Uniform proportional resampling and centered padding; no stretching or redraw.',
-        'androidAdaptiveSafeAreaDp': 66,
-        'masters': [{'file': name, 'sha256': sha(source / name),
-                     'size': list(images[name].size)} for name in names],
-        'exports': exports,
-    }
-    local_output(root, Path('branding/Artwork-Provenance.json')).write_text(
-        json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
+    graphics = root / 'GooglePlay-Release-Ready/Graphics'
+    graphics.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source / names[1], graphics / 'App-Icon.png')
+    contain(wallpaper, (1280, 720)).save(graphics / 'Android-TV-Banner.png')
+    contain(banner, (1024, 500)).save(graphics / 'Feature-Graphic.png')
+    files += [graphics / x for x in ('App-Icon.png', 'Android-TV-Banner.png', 'Feature-Graphic.png')]
+    provenance = {'ownerSupplied': True, 'aiUsed': True,
+                  'method': 'Uniform proportional resampling and centered padding; no stretching or redraw.',
+                  'androidAdaptiveSafeAreaDp': 66,
+                  'masters': [{'file': name, 'sha256': sha(source / name), 'size': list(images[name].size)} for name in names],
+                  'exports': [{'file': p.relative_to(root).as_posix(), 'sha256': sha(p),
+                               'size': list(Image.open(p).size)} for p in files]}
+    (graphics / 'Artwork-Provenance.json').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
     return provenance
 
 
@@ -95,5 +82,4 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path, default=ROOT / 'branding/current')
     args = parser.parse_args()
     result = prepare(args.source)
-    print(json.dumps({'exportedFiles': len(result['exports']), 'proportionalFit': True,
-                      'adaptiveSafeAreaDp': 66}))
+    print(json.dumps({'exportedFiles': len(result['exports']), 'proportionalFit': True, 'adaptiveSafeAreaDp': 66}))

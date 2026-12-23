@@ -20,7 +20,8 @@ class SettingsNavigationTest {
         SettingsCategory.entries.forEach {
             assertTrue(it.title.isNotBlank())
             assertTrue(it.description.isNotBlank())
-            assertTrue(source.contains("SettingsCategory.${it.name} -> listOf("))
+            assertTrue(source.contains("SettingsCategory.${it.name} -> " +
+                if (it == SettingsCategory.UPDATES) "DistributionHooks.updateEntries(" else "listOf("))
         }
     }
 
@@ -63,16 +64,16 @@ class SettingsNavigationTest {
     }
 
     @Test
-    fun onlyFreshMasterCanChangeTheLocalLockPolicyOrManageCustomPins() {
+    fun onlyFreshAdminCanChangeTheLocalLockPolicyOrManageCustomPins() {
         val management = source.substringAfter("private fun settingsLockAction()")
             .substringBefore("companion object")
-        assertTrue(management.contains("Dialogs.requireSettingsMaster"))
+        assertTrue(management.contains("Dialogs.requireAdmin"))
         assertTrue(management.contains("val token = authorizedToken() ?: return"))
         assertTrue(management.contains("canSave = { hasAuthorization(token) }"))
         assertTrue(management.contains("s.pins.set(PinKind.SETTINGS, null)"))
         assertTrue(management.contains("Turn off Settings lock"))
         assertTrue(management.contains("Turn on Settings lock"))
-        assertTrue(management.indexOf("Dialogs.requireSettingsMaster") < management.indexOf("s.setSettingsLockEnabled(!locked)"))
+        assertTrue(management.indexOf("Dialogs.requireAdmin") < management.indexOf("s.setSettingsLockEnabled(!locked)"))
         assertTrue(management.contains("canUse = { hasAuthorization(token) }"))
         assertTrue(management.contains("visit.endVisit()"))
         val data = listOf(File("src/main/java/com/youriptv/app/data/Settings.kt"), File("app/src/main/java/com/youriptv/app/data/Settings.kt"))

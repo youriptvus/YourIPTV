@@ -372,13 +372,14 @@ class QaRegressionTest {
     fun failedNewPlaylistDoesNotReplaceTheWorkingActivePlaylist() {
         val save = ui("PlaylistEditActivity.kt").substringAfter("private fun save()").substringBefore("companion object")
         assertTrue(save.contains("val keepPrevious = previousActive != id && app.repo.playlist(previousActive) != null"))
-        assertTrue(save.contains("if (!keepPrevious) app.settings.activePlaylistId = id"))
+        assertFalse(save.contains("if (!keepPrevious) app.settings.activePlaylistId = id"))
         val success = save.substringAfter("result.onSuccess").substringBefore("onFailure")
         assertTrue("switch only after a successful load", success.contains("app.settings.activePlaylistId = id"))
         val failure = save.substringAfter("onFailure")
         assertFalse("a failed load must not switch the active playlist", failure.contains("activePlaylistId = "))
         val beforeLoad = save.substringBefore("lifecycleScope.launch")
-        assertEquals("only the unchanged-source and no-previous paths may switch before loading",
-            2, Regex("activePlaylistId = id").findAll(beforeLoad).count())
+        assertEquals("only an unchanged, already loaded source may switch before loading",
+            1, Regex("activePlaylistId = id").findAll(beforeLoad).count())
+        assertTrue(beforeLoad.contains("if (!refreshRequired) { app.settings.activePlaylistId = id; finish(); return }"))
     }
 }

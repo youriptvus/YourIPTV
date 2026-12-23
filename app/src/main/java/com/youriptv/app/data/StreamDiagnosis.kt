@@ -167,7 +167,7 @@ object StreamDiagnosis {
                 "The provider refused the request (HTTP ${r.httpCode}). Check the account status or credentials, " +
                     "or whether the provider's connection limit is in use by another device, app or recording."
             Kind.NOT_AVAILABLE ->
-                if (isArchive) "The provider has no archive for this programme (HTTP ${r.httpCode}). " +
+                if (isArchive) "The provider has no archive for this program (HTTP ${r.httpCode}). " +
                     "It may be outside the archive window or was not recorded by the provider."
                 else "This stream is not available from the provider (HTTP ${r.httpCode})."
             Kind.PROVIDER_ERROR ->

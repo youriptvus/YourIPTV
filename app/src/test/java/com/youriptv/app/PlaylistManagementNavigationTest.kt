@@ -89,6 +89,8 @@ class PlaylistManagementNavigationTest {
         val button = views.single { it.getAttribute("android:id") == "@+id/btn_password_visibility" }
         assertEquals("Show password", button.getAttribute("android:text"))
         assertEquals("Show password", button.getAttribute("android:contentDescription"))
-        assertTrue(editor.contains("listOf(name, url, user, pass, epg, ua).forEach { it.isSaveEnabled = false }"))
+        val fields = editor.substringAfter("listOf(name, url, user, pass, epg, ua).forEach { field ->").substringBefore("btnXtream.setOnClickListener")
+        assertTrue(fields.contains("field.isSaveEnabled = false"))
+        assertTrue(fields.contains("field.doAfterTextChanged { if (!busy) status.text = \"\" }"))
     }
 }

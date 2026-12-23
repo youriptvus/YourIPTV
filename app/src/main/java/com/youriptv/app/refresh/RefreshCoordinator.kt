@@ -57,7 +57,7 @@ class RefreshCoordinator(context: Context, private val repo: Repository, private
                 publishGenerations(playlists)
                 for (p in playlists) {
                     if (catalogEligible(p, now)) requestPlaylist(p.id, RefreshOrigin.STARTUP)
-                    else if (repo.epgSource(p).isNotBlank()) requestEpg(p.id, RefreshOrigin.STARTUP)
+                    else if (repo.epgSource(p).isNotBlank() && !ProviderGuideEligibility.blocked(p)) requestEpg(p.id, RefreshOrigin.STARTUP)
                 }
                 reconcileSchedule()
             } catch (_: Exception) { android.util.Log.w("YourIPTVRefresh", "Startup refresh could not be scheduled") }
@@ -71,7 +71,7 @@ class RefreshCoordinator(context: Context, private val repo: Repository, private
                     recover()
                     val playlists = repo.playlists()
                     publishGenerations(playlists)
-                    val configuredEpg = playlists.filter { repo.epgSource(it).isNotBlank() }.map { it.id }.toSet()
+                    val configuredEpg = playlists.filter { repo.epgSource(it).isNotBlank() && !ProviderGuideEligibility.blocked(it) }.map { it.id }.toSet()
                     RefreshJobScheduler.reconcile(context, playlists, queue.busyIds(), configuredEpg)
                 }
             } catch (_: Exception) { android.util.Log.w("YourIPTVRefresh", "Background refresh could not be scheduled") }
@@ -93,7 +93,8 @@ class RefreshCoordinator(context: Context, private val repo: Repository, private
         val requests = repo.playlists().mapNotNull { p ->
             when {
                 catalogEligible(p, now) -> requestPlaylist(p.id, RefreshOrigin.BACKGROUND)
-                repo.epgSource(p).isNotBlank() && RefreshPolicy.retryAt(p.epgLastAttempt, p.epgLastUpdated, now, p.epgLastError.isNotBlank())?.let { it <= now } == true ->
+                repo.epgSource(p).isNotBlank() && !ProviderGuideEligibility.blocked(p) &&
+                    RefreshPolicy.retryAt(p.epgLastAttempt, p.epgLastUpdated, now, p.epgLastError.isNotBlank())?.let { it <= now } == true ->
                     requestEpg(p.id, RefreshOrigin.BACKGROUND)
                 else -> null
             }
@@ -129,6 +130,13 @@ class RefreshCoordinator(context: Context, private val repo: Repository, private
             }
         }
         if (stopped()) throw CancellationException("Refresh stopped")
+        if (epg) {
+            // Re-read after the startup delay: a joined catalogue request may just have rejected this login.
+            val current = repo.playlist(id) ?: return RefreshStep(false, message = "This playlist is no longer available.")
+            if (repo.sourceIdentity(current) != identity) return RefreshStep(false,
+                message = RefreshFailure.from(StaleRefreshData(), true, false, false).message)
+            if (ProviderGuideEligibility.blocked(current)) return RefreshStep(false, message = ProviderGuideEligibility.BLOCKED_MESSAGE)
+        }
         repo.beginRefreshAttempt(id, epg, expectedIdentity = identity)
         // Schedule a recovery wake-up for this boot before entering potentially slow provider I/O.
         reconcileSchedule()
@@ -151,20 +159,24 @@ class RefreshCoordinator(context: Context, private val repo: Repository, private
             publishGenerations(repo.playlists())
             RefreshStep(true, changed = true)
         } catch (cancel: CancellationException) {
-            recordFailure(id, epg, identity, "Update interrupted. Cached data remains available.")
+            recordFailure(id, epg, identity, failureDetails(cancel, id, epg, identity).message)
             throw cancel
         } catch (error: Exception) {
-            android.util.Log.w("YourIPTVRefresh", "${work.name} refresh failed (${error.javaClass.simpleName})")
-            val message = when (error) {
-                is StaleRefreshData -> "Configuration changed during the update. Cached data remains available; the update will retry."
-                is RefreshNetworkUnavailable -> "Network unavailable. Cached data remains available; the update will retry."
-                is java.net.SocketTimeoutException -> "The provider timed out. Cached data remains available; the update will retry."
-                else -> if (epg) "EPG update failed. Cached guide remains available; the update will retry."
-                    else "Playlist update failed. Cached channels remain available; the update will retry."
-            }
-            recordFailure(id, epg, identity, message)
-            RefreshStep(false, message = message)
+            val failure = failureDetails(error, id, epg, identity)
+            // Fixed enum only. Exception text and provider responses may contain credentials.
+            android.util.Log.w("YourIPTVRefresh", "${work.name} refresh failed (${failure.kind.name})")
+            recordFailure(id, epg, identity, failure.message)
+            RefreshStep(false, message = failure.message,
+                blockDependentEpg = failure.blockDependentEpg && ProviderGuideEligibility.dependsOnAccount(initial))
         }
+    }
+
+    private fun failureDetails(error: Throwable, id: Long, epg: Boolean, identity: String): RefreshFailure {
+        val sameSource = runCatching { repo.playlist(id)?.let { repo.sourceIdentity(it) == identity } == true }.getOrDefault(false)
+        return RefreshFailure.from(error, guide = epg,
+            hasUsableCatalog = sameSource && runCatching { repo.hasUsableCatalog(id) }.getOrDefault(false),
+            hasUsableGuide = sameSource && runCatching { repo.hasUsableGuide(id) }.getOrDefault(false),
+            offline = error is RefreshNetworkUnavailable)
     }
 
     private fun recordFailure(id: Long, epg: Boolean, identity: String, message: String) {
@@ -183,6 +195,7 @@ class RefreshCoordinator(context: Context, private val repo: Repository, private
 
     private fun safeProgress(work: RefreshWork, providerProgress: String): String {
         // Only fixed public strings are exposed; never forward provider URLs or exception text to UI/logs.
+        if (work == RefreshWork.CATALOG && providerProgress == "Signing in to provider…") return "Signing in to provider…"
         val count = Regex("(?:Imported|Loaded) ([0-9]{1,9})").find(providerProgress)?.groupValues?.get(1)
         return if (count != null) "Processing $count ${if (work == RefreshWork.EPG) "programs" else "entries"}…"
             else if (work == RefreshWork.EPG) "Downloading and processing EPG…" else "Downloading and processing playlist…"

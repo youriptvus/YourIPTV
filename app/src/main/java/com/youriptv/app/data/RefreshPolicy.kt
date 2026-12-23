@@ -26,7 +26,7 @@ object RefreshPolicy {
     }
 
     fun checkCancelled(isCancelled: () -> Boolean) {
-        if (isCancelled() || Thread.currentThread().isInterrupted) throw CancellationException("Update cancelled")
+        if (isCancelled() || Thread.currentThread().isInterrupted) throw CancellationException("Update canceled")
     }
 }
 

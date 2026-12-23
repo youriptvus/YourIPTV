@@ -1,0 +1,40 @@
+{
+  "localPackageChecked": true,
+  "publicReadOnlyVerification": "../../Reports/Public-ReadOnly-Verification.json",
+  "publicBase": "https://youriptv.us/review-media/",
+  "deploymentPerformedThisContinuation": false,
+  "files": {
+    "channel1.ts": {
+      "bytes": 1513964,
+      "sha256": "755a4f5c83a0763fe9148c45d28b7c43ec72bf72313ba7497173854e42772e93"
+    },
+    "channel2.ts": {
+      "bytes": 1513964,
+      "sha256": "755a4f5c83a0763fe9148c45d28b7c43ec72bf72313ba7497173854e42772e93"
+    },
+    "demo-manifest.json": {
+      "bytes": 1108,
+      "sha256": "07dcc66041eb0895c8cef3d0541c9b537dcd91b4d44323fbf511ad8c78b4bf52"
+    },
+    "epg.php": {
+      "bytes": 1003,
+      "sha256": "36ef913c1b15806de626c951f2c45968cde113f87c0ae65c2c9fc083eef9f638"
+    },
+    "epg.xml": {
+      "bytes": 24298,
+      "sha256": "632d9c620dde9f33d7ef0b4130a06fd2922a45d9b7cb6aa5bdd5f4354711cb5d"
+    },
+    "playlist.m3u": {
+      "bytes": 691,
+      "sha256": "b174c566989569bcc65a3bba75da6f15df2eb63994731d5c9559ca21e63b500d"
+    },
+    "README.md": {
+      "bytes": 1573,
+      "sha256": "b724a100a7c5f15a411fdba163b1947fbf3838fcc3360279da7c64da12230f6d"
+    },
+    "Regenerate-Demo.py": {
+      "bytes": 3618,
+      "sha256": "bb3b61cdaa19d9503c563d6374f66c687f7e44440fbd63d8a5c662a61b6858d3"
+    }
+  }
+}

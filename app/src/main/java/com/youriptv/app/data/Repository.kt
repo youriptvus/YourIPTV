@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.Xml
+import com.youriptv.app.refresh.ProviderGuideEligibility
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
@@ -113,6 +114,12 @@ class Repository(context: Context) : java.io.Closeable {
         if (c.moveToFirst()) Db.readPlaylist(c) else null
     }
 
+    fun hasUsableCatalog(id: Long): Boolean =
+        db.rawQuery("SELECT 1 FROM items WHERE playlist_id=? LIMIT 1", arrayOf(id.toString())).use { it.moveToFirst() }
+
+    fun hasUsableGuide(id: Long): Boolean =
+        db.rawQuery("SELECT 1 FROM programs WHERE playlist_id=? LIMIT 1", arrayOf(id.toString())).use { it.moveToFirst() }
+
     fun itemsByUrls(playlistId: Long, urls: List<String>): Map<String, MediaItem> {
         val result = HashMap<String, MediaItem>()
         for (chunk in urls.distinct().chunked(800)) {
@@ -134,13 +141,18 @@ class Repository(context: Context) : java.io.Closeable {
     fun savePlaylist(p: Playlist): Long {
         // A server/account edit keeps the playlist id but must not reuse details from the previous account.
         invalidateDetails()
-        if (p.id != 0L) playlist(p.id)?.let { old ->
+        val previous = p.id.takeIf { it != 0L }?.let(::playlist)
+        previous?.let { old ->
             db.execSQL("UPDATE history SET scope=? WHERE playlist_id=? AND scope=''", arrayOf(WatchPolicy.scope(old), p.id))
         }
         val v = ContentValues().apply {
             put("name", p.name); put("type", p.type.name); put("url", p.url)
             put("username", p.username); put("password", p.password)
             put("epg_url", p.epgUrl); put("user_agent", p.userAgent)
+            previous?.let { old ->
+                val error = ProviderGuideEligibility.catalogErrorAfterEdit(old, p)
+                if (error != old.lastRefreshError) put("catalog_error", error)
+            }
             if (p.id == 0L) put("refresh_hours", RefreshPolicy.migratedHours(p.refreshHours))
         }
         return if (p.id == 0L) db.insert("playlists", null, v)
@@ -174,6 +186,11 @@ class Repository(context: Context) : java.io.Closeable {
         try {
             val current = playlist(id) ?: return
             if (expectedIdentity != null && sourceIdentity(current) != expectedIdentity) return
+            if (values.containsKey("catalog_error")) {
+                // Only a successful catalogue publication or a changed account clears a known rejection.
+                values.put("catalog_error", ProviderGuideEligibility.catalogErrorAfterAttempt(
+                    current.lastRefreshError, values.getAsString("catalog_error").orEmpty()))
+            }
             database.update("playlists", values, "id=?", arrayOf(id.toString()))
             database.setTransactionSuccessful()
         } finally { database.endTransaction() }
@@ -295,25 +312,22 @@ class Repository(context: Context) : java.io.Closeable {
     private fun refreshXtream(p: Playlist, progress: (String) -> Unit, isCancelled: () -> Boolean) {
         val expectedIdentity = sourceIdentity(p)
         progress("Signing in to provider…")
-        val auth = JSONObject(Http.open(XtreamUrls.api(p.url, p.username, p.password), p.userAgent, 15_000).use { input ->
+        val account = ProviderAccount.parse(Http.open(XtreamUrls.api(p.url, p.username, p.password), p.userAgent, 15_000).use { input ->
             val bytes = ByteArrayOutputStream()
             val buffer = ByteArray(16 * 1024)
             while (true) {
                 RefreshPolicy.checkCancelled(isCancelled)
                 val n = input.read(buffer)
                 if (n < 0) break
-                if (bytes.size() + n > 2 * 1024 * 1024) throw InvalidRefreshData("The provider account response is too large.")
+                if (bytes.size() + n > 2 * 1024 * 1024) throw ProviderAccountException(ProviderAccountFailure.INVALID_RESPONSE)
                 bytes.write(buffer, 0, n)
             }
             bytes.toString("UTF-8")
         })
-        val user = auth.optJSONObject("user_info")
-            ?: throw IllegalStateException("Provider did not return account information. Check server URL and credentials.")
-        if (user.optInt("auth", 1) == 0) throw IllegalStateException("Provider rejected the username or password.")
-        val status = user.optString("status")
-        val maxConn = user.optString("max_connections").toIntOrNull() ?: 0
-        val expires = (user.optString("exp_date").toLongOrNull() ?: 0L) * 1000L
-        val serverTz = auth.optJSONObject("server_info")?.optString("timezone").orEmpty().trim()
+        val status = account.status
+        val maxConn = account.maxConnections
+        val expires = account.expiresAtMs
+        val serverTz = account.serverTimezone
 
         val counts = IntArray(ItemKind.entries.size)
         val staged = stageItems(isCancelled) { insert ->

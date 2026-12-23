@@ -47,7 +47,8 @@ object RefreshJobScheduler {
     internal fun nextRunAt(playlists: List<Playlist>, busy: Set<Long>, configuredEpg: Set<Long>, now: Long): Long? = playlists.mapNotNull { p ->
         if (p.id in busy) return@mapNotNull now + RefreshPolicy.RETRY_MS
         val catalog = RefreshPolicy.eligibleAt(p.lastUpdated, p.refreshHours, p.lastRefreshAttempt, p.lastRefreshError.isNotBlank(), now)
-        val epg = if (p.id in configuredEpg) RefreshPolicy.retryAt(p.epgLastAttempt, p.epgLastUpdated, now, p.epgLastError.isNotBlank()) else null
+        val epg = if (p.id in configuredEpg && !ProviderGuideEligibility.blocked(p))
+            RefreshPolicy.retryAt(p.epgLastAttempt, p.epgLastUpdated, now, p.epgLastError.isNotBlank()) else null
         listOfNotNull(catalog, epg).minOrNull()
     }.minOrNull()
 }

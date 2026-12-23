@@ -16,6 +16,12 @@ class AboutActivity : RemoteActivity() {
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         findViewById<TextView>(R.id.about_version).text = "Version $version · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}"
         findViewById<TextView>(R.id.about_body).text = Branding.aboutBody(this)
+        findViewById<Button>(R.id.about_support).apply {
+            visibility = android.view.View.VISIBLE
+            setOnClickListener {
+                startActivity(Intent(this@AboutActivity, SupportInstructionsActivity::class.java))
+            }
+        }
         findViewById<Button>(R.id.about_privacy).setOnClickListener {
             startActivity(Intent(this, PrivacyActivity::class.java))
         }

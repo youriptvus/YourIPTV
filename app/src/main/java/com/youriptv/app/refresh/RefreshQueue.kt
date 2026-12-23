@@ -32,7 +32,12 @@ data class RefreshState(
 
 data class RefreshGeneration(val catalog: Long = 0, val epg: Long = 0)
 internal enum class RefreshWork { CATALOG, EPG }
-internal data class RefreshStep(val success: Boolean, val changed: Boolean = false, val message: String = "")
+internal data class RefreshStep(
+    val success: Boolean,
+    val changed: Boolean = false,
+    val message: String = "",
+    val blockDependentEpg: Boolean = false,
+)
 
 /** One operation per playlist. Awaiters never own the operation's coroutine lifetime. */
 internal class RefreshQueue(
@@ -101,20 +106,21 @@ internal class RefreshQueue(
                     when {
                         op.cancelled -> throw CancellationException("Background refresh stopped")
                         op.catalogWanted && !op.catalogDone -> RefreshWork.CATALOG
-                        op.epgWanted && !op.epgDone -> RefreshWork.EPG
+                        op.epgWanted && !op.epgDone && op.outcomes[RefreshWork.CATALOG]?.blockDependentEpg != true -> RefreshWork.EPG
                         else -> null
                     }
                 }
                 if (work == null) {
                     synchronized(lock) {
-                        if ((!op.catalogWanted || op.catalogDone) && (!op.epgWanted || op.epgDone)) {
+                        val guideBlocked = op.outcomes[RefreshWork.CATALOG]?.blockDependentEpg == true
+                        if ((!op.catalogWanted || op.catalogDone) && (!op.epgWanted || op.epgDone || guideBlocked)) {
                             val failures = op.outcomes.values.filter { !it.success }
                             val success = failures.isEmpty()
                             val notices = op.outcomes.values.map { it.message }.filter { it.isNotBlank() }
                             complete(op, RefreshResult(
                                 op.id, success,
                                 if (success) notices.joinToString(" ").ifBlank { "Update completed" }
-                                else failures.joinToString(" ") { it.message }.ifBlank { "Update failed. Cached data is unchanged." },
+                                else failures.joinToString(" ") { it.message }.ifBlank { "Update failed. Try again." },
                                 op.outcomes[RefreshWork.CATALOG]?.changed == true,
                                 op.outcomes[RefreshWork.EPG]?.changed == true,
                             ))
@@ -142,9 +148,9 @@ internal class RefreshQueue(
                 }
             }
         } catch (_: CancellationException) {
-            synchronized(lock) { complete(op, interrupted(op, "Update interrupted. Cached data remains available.")) }
+            synchronized(lock) { complete(op, interrupted(op, "Update interrupted. Try again.")) }
         } catch (_: Exception) {
-            synchronized(lock) { complete(op, interrupted(op, "Update failed. Cached data remains available.")) }
+            synchronized(lock) { complete(op, interrupted(op, "Update failed. Try again.")) }
         } finally {
             finished(op.id)
         }

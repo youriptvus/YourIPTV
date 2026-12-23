@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+    <restriction
+        android:key="youriptv_recovery_owner_public_key"
+        android:title="Managed recovery owner public key"
+        android:description="@string/managed_recovery_owner_description"
+        android:restrictionType="string" />
+    <restriction
+        android:key="youriptv_recovery_device_id"
+        android:title="Managed recovery device identifier"
+        android:description="@string/managed_recovery_device_description"
+        android:restrictionType="string" />
+    <restriction
+        android:key="youriptv_recovery_authorization"
+        android:title="Managed recovery authorization"
+        android:description="@string/managed_recovery_authorization_description"
+        android:restrictionType="string" />
+</restrictions>

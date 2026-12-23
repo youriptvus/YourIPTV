@@ -1,0 +1,282 @@
+{
+  "ownerSupplied": true,
+  "aiUsed": true,
+  "method": "Uniform proportional resampling and centered padding; no stretching or redraw.",
+  "androidAdaptiveSafeAreaDp": 66,
+  "masters": [
+    {
+      "file": "YourIPTV_App_Icon_1024.png",
+      "sha256": "c03c02e6ead50387ee361309023bca4c88572d18a4914c57a1ae6f6ad41f74eb",
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "file": "YourIPTV_App_Icon_512.png",
+      "sha256": "13cd106479a0d9dc2634c77ce761b30078a8c7ec83755a5c539423d5d5088774",
+      "size": [
+        512,
+        512
+      ]
+    },
+    {
+      "file": "YourIPTV_Wallpaper_Background.png",
+      "sha256": "944c3528b81ec14a7304ab51e3251804956690da32fdede4e4ca08881bec9a82",
+      "size": [
+        1672,
+        941
+      ]
+    },
+    {
+      "file": "YourIPTV_Extracted_Banner.png",
+      "sha256": "b6aababefeedd38d31f6f4a4cbb930e33c8db5efee84fa80c81e558d901b5068",
+      "size": [
+        2172,
+        724
+      ]
+    }
+  ],
+  "exports": [
+    {
+      "file": "app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "sha256": "e38823c441f7cc56602ad30a5cd4a99ec6e079448aced22733d6826bee4e9814",
+      "size": [
+        48,
+        48
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+      "sha256": "f522fc1d901e07d604856c7a06206960a1aaf37e00c0686d9525a02352c3444c",
+      "size": [
+        48,
+        48
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-mdpi/ic_launcher.png",
+      "sha256": "e38823c441f7cc56602ad30a5cd4a99ec6e079448aced22733d6826bee4e9814",
+      "size": [
+        48,
+        48
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-mdpi/ic_launcher_round.png",
+      "sha256": "f522fc1d901e07d604856c7a06206960a1aaf37e00c0686d9525a02352c3444c",
+      "size": [
+        48,
+        48
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png",
+      "sha256": "d801ead9a8a645f3d55dfc711afb3e42cd444bff7063bac7173e3d026a34a8fd",
+      "size": [
+        108,
+        108
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "sha256": "f2c8f8a05854804138137a407354426477da1540503af92eae7e30bacdc56d42",
+      "size": [
+        72,
+        72
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+      "sha256": "8d9b05c3b2a1526d9a30b82741b5eaf8633f2f0cce96af94f2879cbd6435be85",
+      "size": [
+        72,
+        72
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-hdpi/ic_launcher.png",
+      "sha256": "f2c8f8a05854804138137a407354426477da1540503af92eae7e30bacdc56d42",
+      "size": [
+        72,
+        72
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-hdpi/ic_launcher_round.png",
+      "sha256": "8d9b05c3b2a1526d9a30b82741b5eaf8633f2f0cce96af94f2879cbd6435be85",
+      "size": [
+        72,
+        72
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png",
+      "sha256": "e43054934d14df2e23484dabaa22e853a3d60ed6074e456cc08fc83e383955d9",
+      "size": [
+        162,
+        162
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "sha256": "1abed2e1a5b7ec61988be876cbabb61380f7beb78fe6702cadec7d84846f2d39",
+      "size": [
+        96,
+        96
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+      "sha256": "2939dec6d651170fe65163da67835dfda00d1ad7c11f85bc97a21993618b7f9a",
+      "size": [
+        96,
+        96
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-xhdpi/ic_launcher.png",
+      "sha256": "1abed2e1a5b7ec61988be876cbabb61380f7beb78fe6702cadec7d84846f2d39",
+      "size": [
+        96,
+        96
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-xhdpi/ic_launcher_round.png",
+      "sha256": "2939dec6d651170fe65163da67835dfda00d1ad7c11f85bc97a21993618b7f9a",
+      "size": [
+        96,
+        96
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png",
+      "sha256": "805e73392a05093205b8fc04f2145678f519ce8a4dbed7fb283f1c26afddf1f8",
+      "size": [
+        216,
+        216
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "sha256": "352b8dd74da41ebce861c31847d8ae3fef6b00dea9aab600fec1168545571617",
+      "size": [
+        144,
+        144
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "sha256": "d4811cd6e1491c1659b638ebd2ed532321b073e8d65f7b0a8e3fac53a3cee4d4",
+      "size": [
+        144,
+        144
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-xxhdpi/ic_launcher.png",
+      "sha256": "352b8dd74da41ebce861c31847d8ae3fef6b00dea9aab600fec1168545571617",
+      "size": [
+        144,
+        144
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-xxhdpi/ic_launcher_round.png",
+      "sha256": "d4811cd6e1491c1659b638ebd2ed532321b073e8d65f7b0a8e3fac53a3cee4d4",
+      "size": [
+        144,
+        144
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+      "sha256": "578155223c80f32c493e392ab1b5e2111c5a9cc2d5a3cea7316fd03d2efa2236",
+      "size": [
+        324,
+        324
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "sha256": "d4bbb30009629acf9d1bb309fa940012a97c3a78dd930a28d3a858dc5c423ebb",
+      "size": [
+        192,
+        192
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "sha256": "0d56e3e7f2354d71c12577ada74d5a22a5814c1c272ddd89ae88644c5d26e553",
+      "size": [
+        192,
+        192
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-xxxhdpi/ic_launcher.png",
+      "sha256": "d4bbb30009629acf9d1bb309fa940012a97c3a78dd930a28d3a858dc5c423ebb",
+      "size": [
+        192,
+        192
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-television-xxxhdpi/ic_launcher_round.png",
+      "sha256": "0d56e3e7f2354d71c12577ada74d5a22a5814c1c272ddd89ae88644c5d26e553",
+      "size": [
+        192,
+        192
+      ]
+    },
+    {
+      "file": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+      "sha256": "4de80ebde65d8d5e3e5abd4a7f7afb83e88e76bd24973c32618fc4a406628c8e",
+      "size": [
+        432,
+        432
+      ]
+    },
+    {
+      "file": "app/src/main/res/drawable-xhdpi/banner.png",
+      "sha256": "9e532d8e3329acef49c8bb7cff37c0ecee03ea0b331bad5f418fb2785edcd894",
+      "size": [
+        320,
+        180
+      ]
+    },
+    {
+      "file": "app/src/main/res/drawable-xxxhdpi/banner.png",
+      "sha256": "7809bd1ddd853bd578be71e1a49e599554d2052f7f5b7cd3cffeaee0700c7d9c",
+      "size": [
+        640,
+        360
+      ]
+    },
+    {
+      "file": "GooglePlay-Release-Ready/Graphics/App-Icon.png",
+      "sha256": "13cd106479a0d9dc2634c77ce761b30078a8c7ec83755a5c539423d5d5088774",
+      "size": [
+        512,
+        512
+      ]
+    },
+    {
+      "file": "GooglePlay-Release-Ready/Graphics/Android-TV-Banner.png",
+      "sha256": "a6002b9cd2e826490064d41684485e2ff362db1e90defe0281e2a6b300c12809",
+      "size": [
+        1280,
+        720
+      ]
+    },
+    {
+      "file": "GooglePlay-Release-Ready/Graphics/Feature-Graphic.png",
+      "sha256": "cb3f7dd537dd82111b3033681481ceca0bf2a98952c17a8141ea06765ef2105a",
+      "size": [
+        1024,
+        500
+      ]
+    }
+  ]
+}

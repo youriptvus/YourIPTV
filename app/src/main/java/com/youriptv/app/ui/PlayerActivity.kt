@@ -50,6 +50,8 @@ import com.youriptv.app.data.Catchup
 import com.youriptv.app.data.StreamDiagnosis
 import com.youriptv.app.data.ItemKind
 import com.youriptv.app.data.MediaItem
+import com.youriptv.app.data.LiveChannelRecall
+import com.youriptv.app.data.LiveChannelReference
 import com.youriptv.app.data.WatchSessionToken
 import com.youriptv.app.refresh.RefreshGeneration
 import kotlinx.coroutines.flow.collect
@@ -69,6 +71,7 @@ class PlayerActivity : RemoteActivity() {
     private var queue: List<MediaItem> = emptyList()
     private var index = 0
     private var previousIndex = -1
+    private var previousLiveRecallPending = false
     private var retries = 0
     private var finiteWindowRecoveries = 0
     private var catchupSourceIdentity = ""
@@ -668,7 +671,7 @@ class PlayerActivity : RemoteActivity() {
         cancelNextCountdown()
         player?.stop()
         playingUrl = ""
-        showMessage(if (item.isCatchup) "The playlist account changed. Reopen this programme from the guide."
+        showMessage(if (item.isCatchup) "The playlist account changed. Reopen this program from the guide."
             else "The playlist account changed. Reopen this title from Movies or Shows.", error = true)
         return false
     }
@@ -757,7 +760,7 @@ class PlayerActivity : RemoteActivity() {
         playerView.controllerShowTimeoutMs = 4000
         timeBar()?.setKeyTimeIncrement(app.settings.skipSeconds * 1000L)
         if (item.kind == ItemKind.LIVE) {
-            app.settings.rememberLiveChannel(item)
+            app.settings.rememberLiveChannel(item, app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity).orEmpty())
             lifecycleScope.launch(Dispatchers.IO) { app.repo.recordHistory(item) }
         }
         showBanner()
@@ -776,6 +779,78 @@ class PlayerActivity : RemoteActivity() {
     private fun zap(delta: Int) {
         if (queue.size < 2) return
         switchTo(((index + delta) % queue.size + queue.size) % queue.size)
+    }
+
+    /** Resolve against today's account/catalog, never a persisted queue or an unvalidated stream URL. */
+    private fun recalledLiveChannel(reference: LiveChannelReference): MediaItem? {
+        val source = app.repo.playlist(reference.playlistId) ?: return null
+        val item = LiveChannelRecall.resolve(reference, app.repo.sourceIdentity(source),
+            app.repo.itemByUrl(reference.playlistId, reference.url)) ?: return null
+        return item.takeUnless { app.settings.isGroupHidden(it.group) }
+    }
+
+    private fun previousLiveChannel(): MediaItem? {
+        val item = current ?: return null
+        val reference = app.settings.previousLiveChannel(item) ?: return null
+        return recalledLiveChannel(reference)
+    }
+
+    /** Live recall survives process death and finite playback, and works across categories/playlists. */
+    private fun recallPreviousLiveChannel() {
+        val from = current?.takeIf { it.kind == ItemKind.LIVE && !it.isCatchup && !it.isLocal } ?: return
+        if (previousLiveRecallPending) return
+        val reference = app.settings.previousLiveChannel(from)
+        if (reference == null) { Dialogs.toast(this, "No previous live channel yet."); return }
+        handler.removeCallbacks(commitNumber)
+        digits.clear()
+        numberEntry.visibility = View.GONE
+        previousLiveRecallPending = true
+        lifecycleScope.launch {
+            var waitingForPin = false
+            try {
+                val selection = withContext(Dispatchers.IO) {
+                    recalledLiveChannel(reference)?.let { item ->
+                        val channels = app.repo.items(item.playlistId, ItemKind.LIVE, null)
+                            .filterNot { app.settings.isGroupHidden(it.group) }
+                        val pos = channels.indexOfFirst { it.playlistId == item.playlistId && it.url == item.url }
+                        if (pos >= 0) Triple(item, channels, pos) else null
+                    }
+                }
+                if (isFinishing || current != from) return@launch
+                if (selection == null) {
+                    Dialogs.toast(this@PlayerActivity, "The previous live channel is no longer available.")
+                    return@launch
+                }
+                refreshAuthorization()
+                val (item, channels, pos) = selection
+                val open: (String?) -> Unit = open@ { unlocked ->
+                    if (isFinishing || current != from) return@open
+                    // The account, category or catalog can change while a PIN dialog is open.
+                    val fresh = recalledLiveChannel(reference)
+                    if (fresh == null || fresh.group != item.group) {
+                        Dialogs.toast(this@PlayerActivity, "The previous live channel changed. Choose it from the guide.")
+                        return@open
+                    }
+                    app.settings.activePlaylistId = fresh.playlistId
+                    Nav.play(this@PlayerActivity, channels, pos, unlocked)
+                }
+                if (app.settings.isGroupLocked(item.group) && item.group !in unlockedGroups) {
+                    waitingForPin = true
+                    Dialogs.requirePin(this@PlayerActivity, "\"" + item.group + "\" is locked",
+                        onCancel = { previousLiveRecallPending = false }) {
+                        previousLiveRecallPending = false
+                        open(item.group)
+                    }
+                } else {
+                    open(item.group.takeIf { app.settings.isGroupLocked(it) && it in unlockedGroups })
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Dialogs.toast(this@PlayerActivity, "The previous live channel is unavailable. Try the guide.")
+            } finally {
+                if (!waitingForPin) previousLiveRecallPending = false
+            }
+        }
     }
 
     private fun onEnded() {
@@ -941,7 +1016,7 @@ class PlayerActivity : RemoteActivity() {
                 e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
                 "The stream format is not supported or the data is damaged (${e.errorCodeName})." + when {
                     isLive -> "\nTry the other live stream format (TS / HLS) in Settings > Playback."
-                    current?.isCatchup == true -> "\nThe provider's archive returned no video. The programme may not be recorded yet, " +
+                    current?.isCatchup == true -> "\nThe provider's archive returned no video. The program may not be recorded yet, " +
                         "or a network filter may be blocking the provider's archive server."
                     else -> ""
                 }
@@ -1193,7 +1268,9 @@ class PlayerActivity : RemoteActivity() {
         if (item.kind == ItemKind.LIVE) {
             opts.add("Channel list" to { showOverlay() })
             opts.add("TV guide" to { openGuide(item) })
-            if (previousIndex in queue.indices) opts.add("Previous channel: ${queue[previousIndex].name}" to { switchTo(previousIndex) })
+            previousLiveChannel()?.let { previous ->
+                opts.add("Previous channel: " + previous.name to { recallPreviousLiveChannel() })
+            }
             if (!item.isCatchup) opts.add("Record this channel" to { recordFromPlayer(item) })
         }
         if (!item.isCatchup && !item.isLocal) {
@@ -1511,12 +1588,11 @@ class PlayerActivity : RemoteActivity() {
             KeyEvent.KEYCODE_INFO -> { if (up) showBanner(); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 if (up) {
-                    if (current?.isCatchup == true || current?.isLocal == true || numberEntry.visibility == View.VISIBLE) showBanner()
-                    else if (previousIndex in queue.indices) switchTo(previousIndex)
+                    recallPreviousLiveChannel()
                 }
                 return true
             }
-            KeyEvent.KEYCODE_LAST_CHANNEL -> { if (up && previousIndex in queue.indices) switchTo(previousIndex); return true }
+            KeyEvent.KEYCODE_LAST_CHANNEL -> { if (up) recallPreviousLiveChannel(); return true }
             KeyEvent.KEYCODE_GUIDE -> {
                 if (up) current?.let { openGuide(it) }
                 return true

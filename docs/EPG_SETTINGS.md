@@ -1,12 +1,12 @@
 # EPG Settings
 
-Settings lock defaults to **On** for new installations and migration from earlier releases.
+Settings lock defaults to **Off** for new installations. Existing explicit choices and private protection are preserved.
 With it On, authenticate with the existing Settings PIN, then open **Unlock Settings → TV Guide
 / EPG → Open EPG Settings** with the TV remote or touch. Public Settings does not expose guide
 preferences in this mode.
 
-Only the master PIN can explicitly turn Settings lock **Off** or back **On**, or manage custom
-Settings PINs. An absent or removed custom PIN never means Off. When explicitly Off, Main has
+Local Admin authorization is required to turn Settings lock **Off** or back **On**, or manage custom
+Settings PINs. First enrollment creates a local Admin PIN after verifying existing private protection where present. An absent or removed custom PIN never means Off. When explicitly Off, Main has
 one **Settings** entry containing all categories; open **Settings → TV Guide / EPG → Open EPG
 Settings** without a Settings PIN. Parental checks remain independent in either mode.
 
@@ -57,4 +57,4 @@ below; publication remains with the owner.
 
 ## Final scoped local verification for 1.0.7
 
-Fresh final validation: **394 tests / 55 classes**, **142 isolated native SQLite/policy checks**, and **43 offline archived-updater checks** passed. The final signed APK retains the official certificate and exact existing permissions. On 192.168.1.150, an in-place ADB retest preserved data and pulled installed bytes matched. Scoped menu/logo, public About/parental, protected EPG wording and 7/7 picker, background relock, master-authorized Off/combined/On and real provider guide-refresh checks passed. The Settings lock was restored **On**. Sound is assumed. No fresh phone, actual automatic download/install/success-popup, seven elapsed days of retention or uninterrupted long-duration playback pass is claimed. Publication remains with the owner.
+Fresh final validation: **394 tests / 55 classes**, **142 isolated native SQLite/policy checks**, and **43 offline archived-updater checks** passed. The final signed APK retains the official certificate and exact existing permissions. On the authorized test device, an in-place ADB retest preserved data and pulled installed bytes matched. Scoped menu/logo, public About/parental, protected EPG wording and 7/7 picker, background relock, master-authorized Off/combined/On and real provider guide-refresh checks passed. The Settings lock was restored **On**. Sound is assumed. No fresh phone, actual automatic download/install/success-popup, seven elapsed days of retention or uninterrupted long-duration playback pass is claimed. Publication remains with the owner.

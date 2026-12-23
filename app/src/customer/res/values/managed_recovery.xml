@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="managed_recovery_owner_description">Owner public key provisioned by the Android device or profile owner. No private key or PIN.</string>
+    <string name="managed_recovery_device_description">Unique enrollment identifier assigned to this installation by its authorized owner.</string>
+    <string name="managed_recovery_authorization_description">Signed, scoped owner authorization for this enrolled installation.</string>
+</resources>

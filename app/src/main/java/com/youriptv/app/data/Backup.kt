@@ -73,7 +73,7 @@ object BackupKeys {
     )
 
     /** Keys that must never appear in a backup, whatever a future Settings change adds. */
-    fun isSecret(key: String) = key.contains("pin") || key == "lock_settings"
+    fun isSecret(key: String) = key.contains("pin") || key == "lock_settings" || key.startsWith("managed_recovery_")
 
     fun sanitize(raw: Map<String, Any?>): Map<String, Any> = buildMap {
         for ((key, spec) in SETTINGS) {

@@ -70,7 +70,7 @@ class PlaylistEditingTest {
         val editor = ui("PlaylistEditActivity.kt")
         assertTrue(editor.contains("name.setText(p.name); url.setText(p.url); user.setText(p.username); pass.setText(p.password)"))
         assertTrue(editor.contains("epg.setText(p.epgUrl); ua.setText(p.userAgent)"))
-        assertTrue(editor.contains("id = base?.id ?: 0L"))
+        assertTrue(editor.contains("id = saveState.targetId"))
         assertTrue(editor.contains("username = if (t == SourceType.XTREAM) username else \"\""))
         assertTrue(editor.contains("password = if (t == SourceType.XTREAM) password else \"\""))
         assertTrue(editor.contains("base.url != p.url || base.username != p.username || base.password != p.password"))
@@ -90,7 +90,7 @@ class PlaylistEditingTest {
         assertTrue(open.contains("id != 0L && editing == null"))
         assertTrue(open.contains("This playlist no longer exists."))
         assertTrue(open.contains("finish()"))
-        val save = editor.substringAfter("val id = app.repo.savePlaylist(p)").substringBefore("lifecycleScope.launch")
+        val save = editor.substringAfter("val id = app.repo.savePlaylist(p.copy(id = saveState.targetId))").substringBefore("lifecycleScope.launch")
         assertTrue(save.contains("if (id <= 0)"))
         assertTrue(save.contains("if (saved == null)"))
         val repository = source("java/com/youriptv/app/data/Repository.kt")
@@ -112,11 +112,8 @@ class PlaylistEditingTest {
     fun addingChoicesHaveTheRequestedOrderAndPasswordStaysMasked() {
         val layout = source("res/layout/activity_playlist_edit.xml")
         assertTrue(layout.indexOf("@+id/type_m3u") < layout.indexOf("@+id/type_xtream"))
-        val editor = ui("PlaylistEditActivity.kt")
         assertFalse(layout.contains("type_youriptv"))
-        assertTrue(editor.contains("text = YourIptvLogin.PLAYLIST_NAME"))
-        assertTrue("The adding-only shortcut must follow the ordinary source choices",
-            editor.contains("(btnXtream.parent as ViewGroup).addView(it)"))
+        assertFalse(ui("PlaylistEditActivity.kt").contains("YourIptvLogin"))
         assertEquals("textPassword", layoutView("activity_playlist_edit.xml", "f_pass").getAttribute("android:inputType"))
         assertEquals("name_fields", layoutView("activity_playlist_edit.xml", "f_name").parentNode.attributes.getNamedItem("android:id").nodeValue.removePrefix("@+id/"))
         assertEquals("server_fields", layoutView("activity_playlist_edit.xml", "f_url").parentNode.attributes.getNamedItem("android:id").nodeValue.removePrefix("@+id/"))
@@ -126,32 +123,25 @@ class PlaylistEditingTest {
     }
 
     @Test
-    fun yourIptvIsAddingOnlyAndHidesEveryNonCredentialFieldTogetherWithItsLabel() {
+    fun ordinaryProviderEditorKeepsTheUserSuppliedConnectionFieldsAndSeparatePresetState() {
         val editor = ui("PlaylistEditActivity.kt")
-        assertTrue(editor.contains("setOnClickListener { setType(SourceType.XTREAM, simplified = true) }"))
-        assertTrue(editor.contains("btnYourIptv.visibility = if (editing == null) View.VISIBLE else View.GONE"))
-        assertTrue(editor.contains("yourIptvMode = simplified && editing == null && t == SourceType.XTREAM"))
+        assertFalse(editor.contains("yourIptvMode"))
         val selection = editor.substringAfter("private fun setType(").substringBefore("private fun save()")
-        listOf("name_fields", "server_fields", "optional_fields").forEach {
-            assertTrue(selection.contains("findViewById<View>(R.id.$it).visibility = if (yourIptvMode) View.GONE else View.VISIBLE"))
-        }
         assertTrue(selection.contains("xtreamFields.visibility = if (t == SourceType.XTREAM) View.VISIBLE else View.GONE"))
-        assertTrue(editor.contains("setType(type, simplified = yourIptvMode)"))
+        assertTrue(editor.contains("setType(type, simplified = presetMode)"))
+        assertTrue(selection.contains("presetMode = simplified && preset != null && editing == null && t == SourceType.XTREAM"))
     }
 
     @Test
-    fun shortcutExcludesHiddenValuesAndUsesTheSameAuthorizedSaveAndImportPath() {
+    fun userProvidedConnectionUsesTheSameAuthorizedSaveAndImportPath() {
         val editor = ui("PlaylistEditActivity.kt")
         val save = editor.substringAfter("private fun save()").substringBefore("private fun savePlaylist(")
-        val shortcut = save.substringAfter("if (yourIptvMode && editing == null)").substringBefore("var t = type")
-        assertTrue(shortcut.contains("YourIptvLogin.newPlaylist(user.text.toString(), pass.text.toString())"))
-        listOf("name", "url", "epg", "ua").forEach { assertFalse(shortcut.contains("$it.text")) }
-        assertTrue(shortcut.contains("if (playlist == null)"))
-        assertTrue(shortcut.contains("savePlaylist(playlist)"))
+        listOf("name", "url", "epg", "ua").forEach { assertTrue(save.contains("$it.text")) }
+        assertTrue(save.contains("savePlaylist(p)"))
         val persist = editor.substringAfter("private fun savePlaylist(").substringBefore("companion object")
         assertTrue(persist.contains("if (busy || isFinishing || !authorization.isAuthorized || !flow.isCurrentPolicy(visitPolicy)) return"))
         assertTrue(persist.contains("val keepPrevious = previousActive != id && app.repo.playlist(previousActive) != null"))
-        assertTrue(persist.contains("if (!keepPrevious) app.settings.activePlaylistId = id"))
+        assertFalse("A failed new login must not become active", persist.contains("if (!keepPrevious) app.settings.activePlaylistId = id"))
         assertTrue(persist.contains("Refresher.refreshAll(saved)"))
     }
 }

@@ -1,0 +1,31 @@
+{
+  "prepared_at_utc": "2026-11-18T22:36:34.606172+00:00",
+  "base_url": "https://youriptv.us/review-media/",
+  "local_development_only": false,
+  "publicEndpointsVerified": true,
+  "deploymentPerformedThisContinuation": false,
+  "rights": "Locally generated synthetic testsrc2 video and sine audio; no external media",
+  "guide": "epg.php returns rolling dates; epg.xml is a static local fallback",
+  "files": {
+    "playlist.m3u": {
+      "bytes": 691,
+      "sha256": "b174c566989569bcc65a3bba75da6f15df2eb63994731d5c9559ca21e63b500d"
+    },
+    "epg.xml": {
+      "bytes": 24298,
+      "sha256": "632d9c620dde9f33d7ef0b4130a06fd2922a45d9b7cb6aa5bdd5f4354711cb5d"
+    },
+    "epg.php": {
+      "bytes": 1003,
+      "sha256": "36ef913c1b15806de626c951f2c45968cde113f87c0ae65c2c9fc083eef9f638"
+    },
+    "channel1.ts": {
+      "bytes": 1513964,
+      "sha256": "755a4f5c83a0763fe9148c45d28b7c43ec72bf72313ba7497173854e42772e93"
+    },
+    "channel2.ts": {
+      "bytes": 1513964,
+      "sha256": "755a4f5c83a0763fe9148c45d28b7c43ec72bf72313ba7497173854e42772e93"
+    }
+  }
+}

@@ -128,7 +128,7 @@ fun guideHeader(
     channel: MediaItem, program: Program?, now: Long, marks: Map<String, String>, showArchiveHint: Boolean = false,
 ): GuideHeader {
     if (program == null) {
-        val meta = if (channel.number > 0) "${channel.number}  ·  No programme information" else "No programme information"
+        val meta = if (channel.number > 0) "${channel.number}  ·  No program information" else "No program information"
         val description = if (channel.tvgId.isBlank()) "This channel has no guide id (tvg-id) in the playlist." else ""
         return GuideHeader(channel.name, meta, description)
     }

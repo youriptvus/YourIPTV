@@ -1,0 +1,7 @@
+# Public privacy verification
+
+On November 18, 2026, read-only HTTPS requests returned HTTP 200 for https://youriptv.us/privacy, the reviewer playlist and the rolling guide. All 29 prepared policy paragraphs/headings/list entries appear in the public page; the HTML wrapper differs from the self-contained local replacement. Public policy SHA-256: `bcd2dda899f87d67b89c2ef3419674031831feb54dfe015607089693b7c66378`. See Reports/Public-ReadOnly-Verification.json for response hashes and exact scope. The live page includes YourIPTV, admin@youriptv.us and the different Google Play/customer-distribution handling. No new policy deployment is required by these findings.
+
+Privacy-Policy.md and Privacy-Policy-Replacement.html remain local review/replacement materials. The site is publicly accessible without an account from this connection; worldwide availability, future uptime and mailbox delivery are not established. No email, website/cPanel/DNS write or unrelated IPTV service access was performed in this continuation. The earlier hosting receipt is preserved separately.
+
+The earlier website-routing observation remains separate from Play: download buttons selected a version-specific customer 1.0.9/code44 APK, while the backup update feed advertised 1.0.8/code39. The browser button did not dynamically select its file from that feed. This continuation did not change that routing or deploy the Play candidate.

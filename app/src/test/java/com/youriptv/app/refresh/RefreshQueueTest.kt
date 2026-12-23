@@ -14,6 +14,75 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RefreshQueueTest {
+    @Test fun rejectedLoginStopsGuideRequestsAndKeepsAuthenticationFailure() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val calls = mutableListOf<RefreshWork>()
+            val queue = RefreshQueue(scope, { _, work, _, _, _ ->
+                calls += work
+                RefreshStep(false, message = "Sign-in rejected. Check the username and password.", blockDependentEpg = true)
+            })
+            val result = queue.request(8, true, true, RefreshOrigin.MANUAL).await()
+            assertEquals(listOf(RefreshWork.CATALOG), calls)
+            assertFalse(result.success)
+            assertFalse(result.catalogUpdated || result.epgUpdated)
+            assertEquals("Sign-in rejected. Check the username and password.", result.message)
+            assertTrue(queue.busyIds().isEmpty())
+        } finally { scope.cancel() }
+    }
+
+    @Test fun guideRequestJoiningRejectedLoginCannotRestartDependentWork() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val release = CompletableDeferred<Unit>()
+            val calls = mutableListOf<RefreshWork>()
+            val queue = RefreshQueue(scope, { _, work, _, _, _ ->
+                calls += work; release.await()
+                RefreshStep(false, message = "Account expired.", blockDependentEpg = true)
+            })
+            val first = queue.request(8, true, true, RefreshOrigin.STARTUP)
+            assertSame(first, queue.request(8, false, true, RefreshOrigin.MANUAL))
+            release.complete(Unit)
+            assertFalse(first.await().success)
+            assertEquals(listOf(RefreshWork.CATALOG), calls)
+            assertEquals("Account expired.", first.await().message)
+        } finally { scope.cancel() }
+    }
+
+    @Test fun correctedLoginCanRetryNormallyAfterRejection() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var rejected = true
+            val calls = mutableListOf<RefreshWork>()
+            val queue = RefreshQueue(scope, { _, work, _, _, _ ->
+                calls += work
+                if (rejected) RefreshStep(false, message = "Sign-in rejected.", blockDependentEpg = true)
+                else RefreshStep(true, changed = true)
+            })
+            assertFalse(queue.request(8, true, true, RefreshOrigin.MANUAL).await().success)
+            rejected = false
+            val result = queue.request(8, true, true, RefreshOrigin.MANUAL).await()
+            assertTrue(result.success && result.catalogUpdated && result.epgUpdated)
+            assertEquals(listOf(RefreshWork.CATALOG, RefreshWork.CATALOG, RefreshWork.EPG), calls)
+        } finally { scope.cancel() }
+    }
+
+    @Test fun ordinaryCatalogNetworkFailureDoesNotSuppressAnIndependentGuideUpdate() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val calls = mutableListOf<RefreshWork>()
+            val queue = RefreshQueue(scope, { _, work, _, _, _ ->
+                calls += work
+                if (work == RefreshWork.CATALOG) RefreshStep(false, message = "Provider unavailable.")
+                else RefreshStep(true, changed = true)
+            })
+            val result = queue.request(8, true, true, RefreshOrigin.MANUAL).await()
+            assertFalse(result.success || result.catalogUpdated)
+            assertTrue(result.epgUpdated)
+            assertEquals(listOf(RefreshWork.CATALOG, RefreshWork.EPG), calls)
+        } finally { scope.cancel() }
+    }
+
     @Test fun duplicateRequestsJoinOneOperationAndCallerCancellationDoesNotOwnIt() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

@@ -1,21 +1,31 @@
 package com.youriptv.app.data
 
 import android.content.Context
+import com.youriptv.app.BuildConfig
 
 /** All user settings. Every option is available to every user; there are no gated features. */
-class Settings(context: Context) {
+class Settings(context: Context, adminStore: AdminStore = SQLiteAdminStore(context)) {
     private val sp = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    // Capture old local credentials before startup writes; validate only when Admin is used.
+    private val adminMigrationSnapshot = sp.all.toMap()
 
     init {
-        // Persist the default before other initialization writes; never overwrite an existing choice.
+        // Preserve an explicit Settings choice and any existing private Settings protection.
         synchronized(SettingsLockPolicy) {
+            if (!sp.getBoolean(SettingsLockPolicy.PLAY_INITIALIZED_KEY, false)) {
+                val saved = if (sp.contains(SettingsLockPolicy.LOCAL_KEY)) sp.getBoolean(SettingsLockPolicy.LOCAL_KEY, true) else null
+                check(sp.edit()
+                    .putBoolean(SettingsLockPolicy.LOCAL_KEY, initialSettingsLock(saved))
+                    .putBoolean(SettingsLockPolicy.PLAY_INITIALIZED_KEY, true)
+                    .commit()) { "Could not persist local security policy" }
+            }
             if (!sp.contains(SettingsLockPolicy.LOCAL_KEY)) {
                 check(sp.edit().putBoolean(SettingsLockPolicy.LOCAL_KEY, initialSettingsLock(null)).commit()) {
                     "Could not persist local security policy"
                 }
             }
         }
-        if (!sp.contains("auto_updates_forced_on")) {
+        if (BuildConfig.IS_CUSTOMER_DISTRIBUTION && !sp.contains("auto_updates_forced_on")) {
             sp.edit().putBoolean("automatic_app_updates", true).putBoolean("auto_updates_forced_on", true).apply()
         }
         // Apply the approved seven-day minimum once; later explicit shorter choices remain valid.
@@ -48,16 +58,54 @@ class Settings(context: Context) {
 
     var lastChannelUrl: String
         get() = sp.getString("last_channel", "").orEmpty()
-        set(v) = sp.edit().putString("last_channel", v).remove("last_live_playlist").apply()
+        set(v) { synchronized(LiveChannelRecall.preferenceLock) {
+            sp.edit().putString("last_channel", v).remove("last_live_playlist")
+                .writeLiveRecall(LiveChannelRecall.State()).commit()
+        } }
 
     /** Device-local provenance for the remembered channel; playlist row ids are not portable in backups. */
     var lastLivePlaylistId: Long
         get() = sp.getLong("last_live_playlist", 0L)
         set(v) = sp.edit().putLong("last_live_playlist", v).apply()
 
-    fun rememberLiveChannel(item: MediaItem) {
-        if (item.kind != ItemKind.LIVE || item.isCatchup || item.isLocal) return
-        sp.edit().putString("last_channel", item.url).putLong("last_live_playlist", item.playlistId).apply()
+    /** Save both channels and the legacy startup tuple together before another player can replace them. */
+    fun rememberLiveChannel(item: MediaItem, sourceIdentity: String = "") {
+        if (!LiveChannelRecall.isLiveChannel(item)) return
+        synchronized(LiveChannelRecall.preferenceLock) {
+            val next = LiveChannelRecall.remember(readLiveRecall(), item, sourceIdentity)
+            if (!sp.edit().putString("last_channel", item.url).putLong("last_live_playlist", item.playlistId)
+                .writeLiveRecall(next).commit()) {
+                android.util.Log.w("YourIPTV", "Could not persist live channel history")
+            }
+        }
+    }
+
+    fun previousLiveChannel(current: MediaItem): LiveChannelReference? = synchronized(LiveChannelRecall.preferenceLock) {
+        LiveChannelRecall.previous(readLiveRecall(), current)
+    }
+
+    private fun readLiveRecall(): LiveChannelRecall.State {
+        fun reference(slot: String): LiveChannelReference? {
+            val id = sp.getLong("live_recall_${slot}_playlist", 0L)
+            val url = sp.getString("live_recall_${slot}_url", "").orEmpty()
+            val source = sp.getString("live_recall_${slot}_source", "").orEmpty()
+            return if (id > 0 && url.isNotBlank() && source.isNotBlank()) LiveChannelReference(id, url, source) else null
+        }
+        return LiveChannelRecall.State(reference("current"), reference("previous"))
+    }
+
+    private fun android.content.SharedPreferences.Editor.writeLiveRecall(state: LiveChannelRecall.State):
+        android.content.SharedPreferences.Editor {
+        fun store(slot: String, value: LiveChannelReference?) {
+            if (value == null) {
+                remove("live_recall_${slot}_playlist"); remove("live_recall_${slot}_url"); remove("live_recall_${slot}_source")
+            } else {
+                putLong("live_recall_${slot}_playlist", value.playlistId)
+                putString("live_recall_${slot}_url", value.url); putString("live_recall_${slot}_source", value.sourceIdentity)
+            }
+        }
+        store("current", state.current); store("previous", state.previous)
+        return this
     }
 
     var resumeLastChannel: Boolean
@@ -160,18 +208,20 @@ class Settings(context: Context) {
 
     /** Writes only validated, non-secret settings; PINs and the Settings lock are never touched. */
     fun restoreValues(values: Map<String, Any>) {
-        val e = sp.edit()
-        val restored = BackupKeys.sanitize(values)
-        if (restored.containsKey("last_channel")) e.remove("last_live_playlist")
-        for ((k, v) in restored) {
-            if (BackupKeys.isSecret(k)) continue
-            when (v) {
-                is Boolean -> e.putBoolean(k, v)
-                is Int -> e.putInt(k, v)
-                is String -> e.putString(k, v)
+        synchronized(LiveChannelRecall.preferenceLock) {
+            // A portable restore cannot carry local playlist IDs or a trusted previous-channel pair.
+            val e = sp.edit().remove("last_live_playlist").writeLiveRecall(LiveChannelRecall.State())
+            val restored = BackupKeys.sanitize(values)
+            for ((k, v) in restored) {
+                if (BackupKeys.isSecret(k)) continue
+                when (v) {
+                    is Boolean -> e.putBoolean(k, v)
+                    is Int -> e.putInt(k, v)
+                    is String -> e.putString(k, v)
+                }
             }
+            synchronized(EpgRetentionPolicy.preferenceLock) { e.commit() }
         }
-        synchronized(EpgRetentionPolicy.preferenceLock) { e.commit() }
     }
 
     var parentalRestrictions: BackupParental
@@ -186,9 +236,14 @@ class Settings(context: Context) {
 
     /** Drops per-playlist state so a deleted provider leaves no stream URL (with credentials) behind. */
     fun forgetPlaylist(playlistId: Long, ownsLastChannel: Boolean) {
-        val e = sp.edit().remove("epg_updated_$playlistId")
-        if (ownsLastChannel) e.remove("last_channel")
-        e.apply()
+        synchronized(LiveChannelRecall.preferenceLock) {
+            val provenance = lastLivePlaylistId
+            val e = sp.edit().remove("epg_updated_$playlistId")
+            if (provenance == playlistId || (provenance <= 0L && ownsLastChannel)) {
+                e.remove("last_channel").remove("last_live_playlist")
+            }
+            e.writeLiveRecall(LiveChannelRecall.forgetPlaylist(readLiveRecall(), playlistId)).commit()
+        }
     }
 
     var hideLockedGroups: Boolean
@@ -226,7 +281,7 @@ class Settings(context: Context) {
 
     // ---- PINs ----
     // The parental PIN and the Settings PIN are independent and must differ (see PinVault).
-    // Settings protection defaults off; existing explicit choices and previously protected installs are retained.
+    // Fresh Play installations default off. Existing security choices are preserved.
 
     val pins = PinVault(object : StringStore {
         override fun get(key: String): String? = sp.getString(key, null)
@@ -235,7 +290,8 @@ class Settings(context: Context) {
             for ((k, v) in values) if (v == null) e.remove(k) else e.putString(k, v)
             e.commit()
         }
-    })
+    }, adminStore = adminStore, adminInitialState = { AdminMigration.initialState(adminMigrationSnapshot) },
+        managedRecoveryVerifier = ManagedPinRecovery(context.applicationContext)::verify)
 
     fun hasPin() = pins.has(PinKind.PARENTAL)
 
@@ -250,7 +306,7 @@ class Settings(context: Context) {
         get() = SettingsLockPolicy.enabled(if (sp.contains(SettingsLockPolicy.LOCAL_KEY))
             sp.getBoolean(SettingsLockPolicy.LOCAL_KEY, true) else null)
 
-    /** Trusted UI calls only after fresh Settings-master authentication and a current-visit check. */
+    /** Trusted UI calls only after fresh Admin authentication and a current-visit check. */
     internal fun setSettingsLockEnabled(enabled: Boolean) {
         sp.edit().putBoolean(SettingsLockPolicy.LOCAL_KEY, enabled).commit()
     }

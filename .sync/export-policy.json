@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "sourceRepository": "youriptvus/YourIPTV-GooglePlay",
+  "destinationRepository": "youriptvus/YourIPTV",
+  "sourceBranch": "main",
+  "destinationBranch": "main",
+  "bootstrapBaseline": "ea9bb0014f221ebf6b0a39869211498f82e6c21d",
+  "bootstrapBranch": "sync/bootstrap-master",
+  "files": [
+    ".gitignore",
+    "AGENTS.md",
+    "README.md",
+    "CHANGELOG.md",
+    "build.gradle.kts",
+    "settings.gradle.kts",
+    "gradle.properties",
+    "gradlew",
+    "gradlew.bat",
+    "version.properties",
+    "distribution.properties",
+    "app/build.gradle.kts",
+    "app/proguard-rules.pro",
+    "gradle/wrapper/gradle-wrapper.jar",
+    "gradle/wrapper/gradle-wrapper.properties",
+    "docs/RELEASE_NOTES.md",
+    "docs/DEVELOPMENT_WORKFLOW.md",
+    "docs/SECURITY_AND_SIGNING.md",
+    "scripts/public_guard.py",
+    "scripts/prepare_release.py",
+    "scripts/release_config.json",
+    "scripts/verify_play_candidate.py",
+    "scripts/tests/test_public_guard.py",
+    "scripts/tests/test_prepare_release.py",
+    "scripts/prepare_brand_artwork.py",
+    "docs/BRANDING.md",
+    "branding/current/YourIPTV_App_Icon_1024.png",
+    "branding/current/YourIPTV_App_Icon_512.png",
+    "branding/current/YourIPTV_Extracted_Banner.png",
+    "branding/current/YourIPTV_Wallpaper_Background.png"
+  ],
+  "trees": [
+    "app/src/"
+  ],
+  "transforms": {
+    "README.md": "distribution/customer/README.md",
+    "distribution.properties": "distribution=customer\n"
+  }
+}

@@ -2,6 +2,7 @@ package com.youriptv.app.ui
 
 import android.content.Context
 import com.youriptv.app.R
+import com.youriptv.app.BuildConfig
 
 /**
  * Centralized branding contract for YourIPTV.
@@ -70,13 +71,15 @@ object Branding {
         val name = displayName(context)
         val company = companyBlock(context)
         val companySection = if (company.isBlank()) "" else "\n$company\n"
-        val settingsNotice = "Settings Lock is off by default unless previously set. The Settings master PIN controls changes to the lock and custom PIN. Existing security choices are preserved on compatible upgrades."
-        val updateNotice = "$name checks official GitHub releases, with youriptv.us as the backup, when automatic updates are enabled."
+        val settingsNotice = "Settings Lock is off by default unless previously set. A local Admin PIN controls changes to the lock and custom PIN. Existing security choices are preserved on compatible upgrades. Admin authentication and parental controls remain separate."
+        val updateNotice = if (BuildConfig.IS_CUSTOMER_DISTRIBUTION)
+            "This distribution checks official GitHub releases, with youriptv.us as the backup, when automatic updates are enabled."
+        else "Google Play delivers updates for this distribution. No APK self-installer is included."
         return """$free
 
 FREE FOR EVERYONE
 • Every feature in $name is available to every user.
-• No $name account, registration, purchase, activation code, licence key, trial, or subscription exists or is required.
+• No $name account, registration, purchase, activation code, license key, trial, or subscription exists or is required.
 • There are no paid feature locks or artificial limits on playlists, favorites, or devices. Settings PIN protection is a configuration safeguard.
 
 WHAT STILL APPLIES (NOT APP LICENSING)

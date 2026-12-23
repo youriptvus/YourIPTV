@@ -145,7 +145,7 @@ object Scheduler : Application.ActivityLifecycleCallbacks {
         val existing = app.repo.scheduledRecording(ch.playlistId, ch.url, prog.start)
         if (existing != null) {
             if (existing.status == RecordingStatus.RECORDING) Recorder.stop(existing.id) else app.repo.deleteRecording(existing.id)
-            Dialogs.toast(a, if (existing.status == RecordingStatus.RECORDING) "Recording stopped" else "Scheduled recording cancelled")
+            Dialogs.toast(a, if (existing.status == RecordingStatus.RECORDING) "Recording stopped" else "Scheduled recording canceled")
             onChanged(); return
         }
         requireRecordingPin(a, ch) {

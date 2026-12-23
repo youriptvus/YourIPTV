@@ -1,0 +1,1 @@
+Improved full-screen return with held Back, preserving movie, episode and catch-up position and pause state. Fixed catch-up links containing provider query parameters. Added clearer playlist login errors and safer retries while retaining saved data. Improved guide time-following and guide-update status.

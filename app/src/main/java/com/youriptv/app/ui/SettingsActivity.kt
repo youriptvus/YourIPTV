@@ -11,13 +11,13 @@ import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.youriptv.app.BuildConfig
+import com.youriptv.app.data.AdminStorageException
+import com.youriptv.app.distribution.DistributionHooks
 import com.youriptv.app.data.BackupData
 import com.youriptv.app.data.BackupException
 import com.youriptv.app.data.BackupManager
 import com.youriptv.app.data.BackupRestore
 import com.youriptv.app.data.PinKind
-import com.youriptv.app.updates.AppUpdates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,9 +32,9 @@ internal enum class SettingsCategory(val title: String, val description: String)
     PLAYBACK("Playback", "Buffer, video, audio, stream format, and user agent"),
     APPEARANCE("Appearance", "Channel numbers and clock format"),
     REMOTE("Remote Controls", "Channel up/down direction"),
-    SETTINGS_LOCK("Settings Lock", "Master-controlled Settings protection and optional custom PIN"),
+    SETTINGS_LOCK("Settings Lock", "Admin-controlled Settings protection and optional custom PIN"),
     BACKUP("Backup & Restore", "Save playlists, favorites, and settings to a local file, or restore them"),
-    UPDATES("App Updates", "Automatic GitHub update checks"),
+    UPDATES("App Updates", DistributionHooks.updatesDescription),
 }
 
 /** Category pages and explicitly authorized playlist navigation share one in-memory Settings visit. */
@@ -121,7 +121,9 @@ class SettingsActivity : ListActivity() {
 
     private fun subtitle() = if (s.isSettingsLocked())
         "Unlocked for this visit only with the Settings PIN. Parental Controls under Settings uses its own parental PIN."
-    else "Settings lock is off. The master PIN is required to change the lock or custom PINs. Parental protection is independent."
+    else "Settings lock is off. The ${settingsAuthority()} PIN is required to change the lock or custom PINs. Parental protection is independent."
+
+    private fun settingsAuthority() = "Admin"
 
     private fun authorizedToken(): Long? = if (isFinishing || isDestroyed || !flow.isCurrentPolicy(visitPolicy) ||
         (!pickingFile && !flow.isAuthorized(this))) null else visit.authorizedToken()
@@ -480,9 +482,9 @@ class SettingsActivity : ListActivity() {
         )
         SettingsCategory.SETTINGS_LOCK -> listOf(
             Entry("Lock Settings", {
-                if (!s.isSettingsLocked()) "Off · master PIN required to change the lock or custom PINs"
-                else if (s.pins.has(PinKind.SETTINGS)) "On · master or custom Settings PIN · master required to change protection"
-                else "On · Settings master PIN · optional custom PIN can be added"
+                if (!s.isSettingsLocked()) "Off · ${settingsAuthority()} PIN required to change the lock or custom PINs"
+                else if (s.pins.has(PinKind.SETTINGS)) "On · ${settingsAuthority()} or custom Settings PIN · ${settingsAuthority()} required to change protection"
+                else "On · ${settingsAuthority()} PIN · optional custom Settings PIN can be added"
             }, { settingsLockAction() }),
         )
         SettingsCategory.BACKUP -> listOf(
@@ -492,86 +494,27 @@ class SettingsActivity : ListActivity() {
             Entry("Save backup to another location…", { "USB drive, cloud, or Downloads" }, { exportBackup() }),
             Entry("Restore from another location…", { "Choose a YourIPTV backup file" }, { importBackup() }),
         ) else emptyList()
-        SettingsCategory.UPDATES -> listOf(
-            Entry("Allow update installs (technician)", {
-                if (AppUpdates.installationAuthorized(this)) "Allowed · updates install without asking the customer"
-                else "Not allowed · opens Android's “Install unknown apps” page for this app only"
-            }, { openInstallAuthorization() }),
-            Entry("Allow automatic restart after updates (technician)", {
-                when {
-                    android.os.Build.VERSION.SDK_INT >= 35 -> "Not available on this Android version · customers reopen the app after an update"
-                    AppUpdates.restartsAutomatically(this) -> "Allowed · the app reopens itself after an update"
-                    else -> "Not allowed · opens Android's “Display over other apps” page"
-                }
-            }, { openRestartAuthorization() }),
-            Entry("Automatic updates", {
-                if (s.automaticAppUpdates) "On · checks every app opening · customer chooses Install or Ignore (required after 2 releases)"
-                else "Off · version ${BuildConfig.VERSION_NAME}"
-            }, {
-                if (s.automaticAppUpdates) {
-                    s.automaticAppUpdates = false
-                    s.lastUpdateInfo = null
-                    refresh()
-                } else {
-                    s.automaticAppUpdates = true
-                    refresh()
-                    Dialogs.message(this, "Automatic updates enabled",
-                        "Every time the app opens it checks the latest ${Branding.displayName(this)} release on GitHub, using youriptv.us if GitHub is unavailable. Customers choose Install or Ignore; " +
-                            "once the box is two releases behind, the update is required. " +
-                            (if (!AppUpdates.installationAuthorized(this)) "Android asks once to allow installs from this app unless “Allow update installs” is set here first."
-                            else if (!AppUpdates.silentInstallSupported) "This Android version shows one Install confirmation for each update."
-                            else if (AppUpdates.restartsAutomatically(this)) "Updates install without permission prompts and the app restarts afterwards."
-                            else "Updates install without permission prompts; the app then closes and the customer opens it again."))
-                }
-            }),
-        )
+        SettingsCategory.UPDATES -> DistributionHooks.updateEntries(this, s,
+            canUse = { authorizedToken() != null }, refresh = { refresh() })
+            .map { update -> Entry(update.title, update.value, { update.action() }) }
     }
 
-    /** Technician-only: "Display over other apps" lets the app reopen after an update (Android 10-14). */
-    private fun openRestartAuthorization() {
-        if (authorizedToken() == null) return
-        if (android.os.Build.VERSION.SDK_INT >= 35) {
-            Dialogs.message(this, "Automatic restart", "Android 15 and newer do not let an app reopen itself after updating. Customers open the app again from the home screen.")
-            return
-        }
-        if (AppUpdates.restartsAutomatically(this)) {
-            Dialogs.message(this, "Automatic restart allowed", "The app reopens itself after an update.")
-            return
-        }
-        try {
-            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        } catch (e: ActivityNotFoundException) {
-            Dialogs.message(this, "Technician setup",
-                "This device has no “Display over other apps” screen. Without it, customers open the app again after an update.")
-        }
-    }
-
-    /** Technician-only: Android's per-app "Install unknown apps" switch. Customers are never sent here. */
-    private fun openInstallAuthorization() {
-        if (authorizedToken() == null) return
-        if (AppUpdates.installationAuthorized(this)) {
-            Dialogs.message(this, "Update installs allowed", "This app is already allowed to install its own updates.")
-            return
-        }
-        try {
-            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-        } catch (e: ActivityNotFoundException) {
-            Dialogs.message(this, "Technician setup",
-                "This device has no “Install unknown apps” screen. Use Android Settings → Apps → Special app access → Install unknown apps → ${Branding.displayName(this)} → Allow.")
-        }
-    }
-
-    /** Every policy/custom-PIN change needs a fresh master check, even while access is unlocked. */
+    /** Every policy/custom-PIN change needs a fresh Admin check, even while access is unlocked. */
     private fun settingsLockAction() {
         val token = authorizedToken() ?: return
         val locked = s.isSettingsLocked()
         val toggle = if (locked) "Turn off Settings lock" else "Turn on Settings lock"
-        val options = listOf(toggle) + if (s.pins.has(PinKind.SETTINGS)) listOf("Change custom Settings PIN", "Remove custom Settings PIN") else listOf("Add custom Settings PIN")
+        val hasAdmin = try { s.pins.hasAdmin() } catch (_: AdminStorageException) {
+            Dialogs.adminStorageUnavailable(this)
+            return
+        }
+        val options = listOf(toggle) + (if (s.pins.has(PinKind.SETTINGS)) listOf("Change custom Settings PIN", "Remove custom Settings PIN") else listOf("Add custom Settings PIN")) + (if (hasAdmin) listOf("Change Admin PIN") else emptyList())
         Dialogs.choose(this, "Settings protection", options) { i ->
             if (!hasAuthorization(token)) return@choose
-            val reason = if (i == 0) if (locked) "turn Settings lock off" else "turn Settings lock on" else "manage the custom Settings PIN"
-            Dialogs.requireSettingsMaster(this, reason, canUse = { hasAuthorization(token) }) {
-                if (!hasAuthorization(token)) return@requireSettingsMaster
+            val reason = if (i == 0) if (locked) "turn Settings lock off" else "turn Settings lock on"
+                else if (options[i] == "Change Admin PIN") "change the Admin PIN" else "manage the custom Settings PIN"
+            Dialogs.requireAdmin(this, reason, canUse = { hasAuthorization(token) }) {
+                if (!hasAuthorization(token)) return@requireAdmin
                 if (i == 0) {
                     // End this local visit before changing policy; the shared flow revokes all retained screens/tickets.
                     visit.endVisit()
@@ -580,6 +523,8 @@ class SettingsActivity : ListActivity() {
                     flow.policyToken()
                     Dialogs.toast(this, if (locked) "Settings lock turned off" else "Settings lock turned on")
                     finish()
+                } else if (options[i] == "Change Admin PIN") {
+                    Dialogs.createAdminPin(this, canSave = { hasAuthorization(token) }) { refresh() }
                 } else if (i == 1) Dialogs.createPin(this, PinKind.SETTINGS, canSave = { hasAuthorization(token) }) { refresh() }
                 else {
                     s.pins.set(PinKind.SETTINGS, null)

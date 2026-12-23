@@ -16,7 +16,7 @@ object RemoteBack {
     private val continuation = BackHoldContinuation()
 
     internal fun enabled(activity: Activity) =
-        YourIptvApp.instance.isTrustedBuild && activity !is AppUpdateActivity
+        YourIptvApp.instance.isTrustedBuild && com.youriptv.app.distribution.DistributionHooks.allowsRemoteBack(activity)
 
     internal fun consumeHold(downTime: Long) { continuation.capture(downTime) }
 

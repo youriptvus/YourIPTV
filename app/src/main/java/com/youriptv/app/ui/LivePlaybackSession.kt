@@ -399,7 +399,7 @@ class LivePlaybackSession(private val app: YourIptvApp) {
         p.setMediaItem(PlaybackFactory.mediaItem(item))
         p.prepare()
         p.playWhenReady = true
-        app.settings.rememberLiveChannel(item)
+        app.settings.rememberLiveChannel(item, app.repo.playlist(item.playlistId)?.let(app.repo::sourceIdentity).orEmpty())
         io.launch { app.repo.recordHistory(item) }
         notifyObservers()
     }
